@@ -172,14 +172,16 @@ var SIGNUP=false;
 async function showMesReservations(uid){
   var host=document.getElementById('mes-resa'); if(!host) return;
   var r=await sb().from('reservations')
-    .select('prestation_nom,date_rdv,acompte_statut,statut,salons(nom,slug)')
+    .select('prestation_nom,date_rdv,acompte_statut,justificatif_url,statut,salons(nom,slug)')
     .eq('client_user_id',uid).order('date_rdv',{ascending:false}).limit(100);
   if(r.error || !r.data || !r.data.length){ host.innerHTML=''; return; }
   function stLabel(x){
     if(x.statut==='annule') return '<span style="color:var(--red)">Annulé</span>';
     if(x.statut==='termine') return '<span style="color:var(--brun-l)">Terminé</span>';
-    if(x.acompte_statut==='en_attente') return '<span style="color:var(--or-dk)">Acompte en attente</span>';
+    if(x.acompte_statut==='en_attente') return '<span style="color:var(--or-dk)">'+(x.justificatif_url?'Reçu envoyé · en vérification':'En attente d\'acompte')+'</span>';
     if(x.acompte_statut==='refuse') return '<span style="color:var(--red)">Acompte refusé</span>';
+    if(x.statut==='en_attente') return '<span style="color:var(--or-dk)">En attente d\'acompte</span>';
+    if(x.statut!=='confirme') return '<span style="color:var(--brun-l)">'+esc(x.statut||'')+'</span>';
     return '<span style="color:var(--green)">Confirmé ✓</span>';
   }
   function ligne(x){
