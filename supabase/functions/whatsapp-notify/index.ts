@@ -5,12 +5,13 @@
 //  (INSERT + UPDATE). Le client n'a RIEN à faire : tout part automatiquement.
 //
 //  Événements couverts :
-//    • INSERT  → confirmation de RDV au client
-//              → si acompte requis : demande d'acompte au client (montant + RIB)
+//    • INSERT  → sans acompte : confirmation de RDV au client
+//              → avec acompte : UNIQUEMENT la demande d'acompte (pas de « confirmé »)
 //              → notification "nouveau RDV" au gérant
-//    • UPDATE acompte_statut : 'en_attente' (justif reçu) → alerte gérant à vérifier
-//                              'recu'   → confirmation d'acompte validé au client
-//                              'refuse' → message au client (justif refusé)
+//    • UPDATE  justificatif déposé        → alerte gérant « à vérifier »
+//              acompte_statut 'recu'      → acompte validé = RDV confirmé (client)
+//              acompte_statut 'refuse'    → redemande d'acompte (si un reçu existait)
+//  Chaque message n'est envoyé qu'UNE fois (table notifications_envoyees).
 //
 //  Secrets à définir (Supabase → Edge Functions → Secrets) :
 //    WHATSAPP_TOKEN      = token permanent de l'app Meta
@@ -94,6 +95,19 @@ function ribLine(s: any): string {
   return `${t} ${s.rib_numero ?? ""}${cle}${tit}`.trim();
 }
 
+// Anti-doublon : réserve l'événement dans notifications_envoyees.
+// Renvoie true si c'est le premier envoi (on peut envoyer), false sinon.
+// (Webhooks rejoués, double déclenchement INSERT/UPDATE, relances…)
+async function premierEnvoi(reservationId: string, evenement: string): Promise<boolean> {
+  const { error } = await admin
+    .from("notifications_envoyees")
+    .insert({ reservation_id: reservationId, evenement });
+  if (!error) return true;
+  if (error.code === "23505") return false;           // déjà envoyé
+  console.error("notifications_envoyees", error.message);
+  return true;                                         // table absente : on n'empêche pas l'envoi
+}
+
 Deno.serve(async (req) => {
   // Vérif du secret partagé (le webhook Supabase doit envoyer x-webhook-secret)
   if (WEBHOOK_SECRET && req.headers.get("x-webhook-secret") !== WEBHOOK_SECRET) {
@@ -117,37 +131,61 @@ Deno.serve(async (req) => {
   const gerantWa = toWa(salon.telephone);
   const quand = fmtDate(row.date_rdv);
 
+  // Acompte attendu (pas encore validé) ?
+  const acompteDu = (r: any) =>
+    !!r && (r.acompte_statut === "en_attente" || r.acompte_statut === "refuse") &&
+    Number(r.acompte_montant || 0) > 0;
+
   try {
     if (type === "INSERT") {
-      // 1) Confirmation au client
       if (clientWa) {
-        await sendTemplate(clientWa, "waqqti_confirmation",
-          [row.client_nom ?? "client", salon.nom, row.prestation_nom ?? "prestation", quand]);
-        // 2) Demande d'acompte si requis
-        if (row.acompte_statut === "en_attente" && row.acompte_montant) {
-          await sendTemplate(clientWa, "waqqti_demande_acompte",
-            [salon.nom, fmtDA(row.acompte_montant), ribLine(salon)]);
+        if (acompteDu(row)) {
+          // Acompte requis : PAS de message « confirmé ». Uniquement la demande
+          // d'acompte, une seule fois pour cette réservation.
+          if (await premierEnvoi(row.id, "demande_acompte")) {
+            await sendTemplate(clientWa, "waqqti_demande_acompte",
+              [salon.nom, fmtDA(row.acompte_montant), ribLine(salon)]);
+          }
+        } else if (await premierEnvoi(row.id, "confirmation")) {
+          await sendTemplate(clientWa, "waqqti_confirmation",
+            [row.client_nom ?? "client", salon.nom, row.prestation_nom ?? "prestation", quand]);
         }
       }
-      // 3) Notification gérant
-      if (gerantWa) {
+      // Notification gérant
+      if (gerantWa && await premierEnvoi(row.id, "nouveau_rdv")) {
         await sendTemplate(gerantWa, "waqqti_nouveau_rdv",
           [row.prestation_nom ?? "prestation", row.client_nom ?? "client",
            row.client_telephone ?? "—", quand]);
       }
-    } else if (type === "UPDATE" && old && row.acompte_statut !== old.acompte_statut) {
-      if (row.acompte_statut === "en_attente" && old.acompte_statut !== "en_attente" && gerantWa) {
-        // justificatif reçu → prévenir le gérant qu'il y a un paiement à vérifier
+    } else if (type === "UPDATE" && old) {
+      if (row.statut === "annule") {
+        return new Response("skip (annulé)", { status: 200 });
+      }
+
+      // Nouveau justificatif déposé (1er envoi OU renvoi après refus)
+      // → prévenir le gérant une fois par cycle (l'échéance change à chaque refus).
+      const nouveauJustif = !!row.justificatif_url && row.acompte_statut === "en_attente" &&
+        (row.justificatif_url !== old.justificatif_url || old.acompte_statut === "refuse");
+      if (nouveauJustif && gerantWa
+          && await premierEnvoi(row.id, "justif:" + (row.acompte_deadline ?? ""))) {
         await sendTemplate(gerantWa, "waqqti_nouveau_rdv",
           ["Justificatif d'acompte à vérifier", row.client_nom ?? "client",
            row.client_telephone ?? "—", quand]);
       }
-      if (row.acompte_statut === "recu" && clientWa) {
-        await sendTemplate(clientWa, "waqqti_acompte_valide", [salon.nom, quand]);
-      }
-      if (row.acompte_statut === "refuse" && clientWa) {
-        await sendTemplate(clientWa, "waqqti_demande_acompte",
-          [salon.nom, fmtDA(row.acompte_montant), ribLine(salon)]);
+
+      if (row.acompte_statut !== old.acompte_statut) {
+        // Acompte validé → la réservation devient confirmée
+        if (row.acompte_statut === "recu" && clientWa
+            && await premierEnvoi(row.id, "acompte_valide")) {
+          await sendTemplate(clientWa, "waqqti_acompte_valide", [salon.nom, quand]);
+        }
+        // Justificatif refusé → redemander l'acompte, seulement si un reçu
+        // avait réellement été envoyé (sinon c'est un doublon inutile).
+        if (row.acompte_statut === "refuse" && clientWa && old.justificatif_url
+            && await premierEnvoi(row.id, "refus:" + (row.acompte_deadline ?? ""))) {
+          await sendTemplate(clientWa, "waqqti_demande_acompte",
+            [salon.nom, fmtDA(row.acompte_montant), ribLine(salon)]);
+        }
       }
     }
   } catch (e) {

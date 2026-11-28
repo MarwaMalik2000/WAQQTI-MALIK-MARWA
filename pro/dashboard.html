@@ -476,15 +476,20 @@ async function loadAgenda(jour){
     var h=algHeure(x.date_rdv);
     var st=x.statut==='annule'?'<span class="pill red">'+T('pro.st_annule','Annulé')+'</span>'
          :x.statut==='termine'?'<span class="pill gray">'+T('pro.st_termine','Terminé')+'</span>'
+         :x.statut==='en_attente'?'<span class="pill or">'+T('pro.st_attente_acompte','En attente d\'acompte')+'</span>'
          :'<span class="pill green">'+T('pro.st_confirme','Confirmé')+'</span>';
     // Indicateur d'acompte directement dans l'agenda
-    var ac=x.acompte_statut==='en_attente'?' <span class="pill or">💳 '+T('pro.ac_verifier','à vérifier')+'</span>'
+    var ac=x.acompte_statut==='en_attente'
+           ?(x.justificatif_url?' <span class="pill or">💳 '+T('pro.ac_verifier','à vérifier')+'</span>'
+                               :' <span class="pill gray">💳 '+T('pro.ac_non_recu','reçu non envoyé')+'</span>')
          :x.acompte_statut==='recu'?' <span class="pill green">💳 '+T('pro.ac_paye','payé')+'</span>'
          :x.acompte_statut==='refuse'?' <span class="pill red">💳 '+T('pro.ac_refuse','refusé')+'</span>':'';
     // Actions seulement si le RDV est encore actif
     var actions=(x.statut==='confirme')
       ? '<button class="btn btn-sm" onclick="terminerRdv(\''+x.id+'\')">'+T('pro.terminer','Terminer')+'</button> '+
         '<button class="btn btn-ghost btn-sm" onclick="annulerRdv(\''+x.id+'\')">'+T('common.annuler','Annuler')+'</button>'
+      : (x.statut==='en_attente')
+      ? '<button class="btn btn-ghost btn-sm" onclick="annulerRdv(\''+x.id+'\')">'+T('common.annuler','Annuler')+'</button>'
       : '<span class="muted">—</span>';
     return '<tr><td><b>'+ltr(h)+'</b></td><td>'+esc(x.prestation_nom||'—')+'</td>'+
       '<td>'+esc(x.client_nom)+'<div class="muted" dir="ltr">'+esc(x.client_telephone||'')+'</div></td>'+
@@ -534,8 +539,15 @@ async function loadAcomptes(filtre){
   var rows=list.map(function(x){
     var st=x.acompte_statut==='recu'?'<span class="pill green">'+T('pro.ac_valide','Validé')+'</span>'
          :x.acompte_statut==='refuse'?'<span class="pill red">'+T('pro.ac_refuse','refusé')+'</span>'
-         :'<span class="pill or">'+T('pro.filtre_verifier','À vérifier')+'</span>';
-    var actions=x.acompte_statut==='en_attente'
+         :x.justificatif_url?'<span class="pill or">'+T('pro.filtre_verifier','À vérifier')+'</span>'
+         :'<span class="pill gray">'+T('pro.ac_attente_recu','En attente du reçu')+'</span>';
+    // Sans reçu : on peut seulement valider (paiement constaté sur le compte),
+    // jamais « refuser » un reçu qui n'existe pas (cela renverrait la demande).
+    var actions=x.statut==='annule'
+      ? '<span class="muted">'+T('pro.st_annule','Annulé')+'</span>'
+      : (x.acompte_statut==='en_attente' && !x.justificatif_url)
+      ? '<button class="btn btn-ghost btn-sm" onclick="statuerAcompte(\''+x.id+'\',\'recu\')">'+T('pro.marquer_paye','Marquer payé')+'</button>'
+      : x.acompte_statut==='en_attente'
       ? '<button class="btn btn-sm" onclick="statuerAcompte(\''+x.id+'\',\'recu\')">'+T('pro.valider','✓ Valider')+'</button> '+
         '<button class="btn btn-ghost btn-sm" onclick="statuerAcompte(\''+x.id+'\',\'refuse\')">'+T('pro.refuser','✗ Refuser')+'</button>'
       : '<button class="btn btn-ghost btn-sm" onclick="statuerAcompte(\''+x.id+'\',\'recu\')">'+T('pro.revalider','Re-valider')+'</button>';
@@ -556,6 +568,7 @@ async function loadAcomptes(filtre){
 }
 async function statuerAcompte(id, decision){
   if(decision==='refuse' && !confirm(T('pro.confirm_refuser','Refuser ce justificatif ?'))) return;
+  if(decision==='recu' && !confirm(T('pro.confirm_valider','Confirmer que l\'acompte a bien été reçu ? Le rendez-vous sera confirmé et le client prévenu.'))) return;
   var r=await sb().rpc('statuer_acompte',{p_reservation_id:id,p_decision:decision});
   if(r.error) WAQQTI.toast(r.error.message,'error');
   else { WAQQTI.toast(decision==='recu'?T('pro.toast_valide','Acompte validé ✓'):T('pro.toast_refuse','Justificatif refusé'));
@@ -574,7 +587,8 @@ async function voirJustif(chemin){
 // Compteur d'acomptes en attente (pastille sidebar)
 async function majBadgeAcomptes(){
   var r=await sb().from('reservations').select('id',{count:'exact',head:true})
-    .eq('salon_id',STATE.salon.id).eq('acompte_statut','en_attente');
+    .eq('salon_id',STATE.salon.id).eq('acompte_statut','en_attente')
+    .not('justificatif_url','is',null).neq('statut','annule');
   var b=$('badge-acomptes'); if(!b) return;
   var n=r.count||0;
   if(n>0){ b.textContent=n; b.style.display='inline-block'; } else { b.style.display='none'; }
