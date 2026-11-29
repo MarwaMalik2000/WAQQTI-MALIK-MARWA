@@ -13,11 +13,17 @@
 //              acompte_statut 'refuse'    → redemande d'acompte (si un reçu existait)
 //  Chaque message n'est envoyé qu'UNE fois (table notifications_envoyees).
 //
+//  Quota de la formule (cf. _shared/notifications.ts) :
+//    Solo  → 1 500 WhatsApp / mois, puis bascule automatique vers l'E-MAIL
+//            (clients/gérant qui ont un e-mail). Alerte gérant à 80 %.
+//    Salon → WhatsApp illimité (compté).
+//
 //  Secrets à définir (Supabase → Edge Functions → Secrets) :
 //    WHATSAPP_TOKEN      = token permanent de l'app Meta
 //    WHATSAPP_PHONE_ID   = Phone Number ID du numéro WhatsApp Business
 //    SUPABASE_URL        = auto-injecté par Supabase
 //    SUPABASE_SERVICE_ROLE_KEY = auto-injecté (lecture salon/prix côté serveur)
+//    RESEND_API_KEY, MAIL_FROM = e-mails de secours (quota WhatsApp atteint)
 //    WEBHOOK_SECRET      = jeton partagé, comparé à l'en-tête x-webhook-secret
 //
 //  ⚠️ Les modèles (templates) doivent être créés et APPROUVÉS dans Meta.
@@ -26,65 +32,11 @@
 //       waqqti_acompte_valide, waqqti_nouveau_rdv
 // ============================================================================
 
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import {
+  admin, toWa, fmtDA, fmtDate, esc, mailHtml, notifier, emailClient, emailGerant, SITE,
+} from "../_shared/notifications.ts";
 
-const GRAPH = "https://graph.facebook.com/v20.0";
-const TOKEN = Deno.env.get("WHATSAPP_TOKEN")!;
-const PHONE_ID = Deno.env.get("WHATSAPP_PHONE_ID")!;
 const WEBHOOK_SECRET = Deno.env.get("WEBHOOK_SECRET") ?? "";
-
-const admin = createClient(
-  Deno.env.get("SUPABASE_URL")!,
-  Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
-);
-
-// N° algérien → format E.164 sans "+" attendu par l'API Meta (ex: 213770123456)
-function toWa(raw: string | null): string | null {
-  if (!raw) return null;
-  let d = String(raw).replace(/[^\d+]/g, "");
-  if (d.startsWith("+")) d = d.slice(1);
-  if (d.startsWith("00")) d = d.slice(2);
-  if (d.startsWith("0")) d = "213" + d.slice(1);
-  if (/^[567]\d{8}$/.test(d)) d = "213" + d;
-  return d;
-}
-
-function fmtDA(n: number | null): string {
-  if (n == null) return "—";
-  return Math.round(n).toLocaleString("fr-FR") + " DA";
-}
-
-function fmtDate(iso: string): string {
-  try {
-    return new Date(iso).toLocaleString("fr-FR", {
-      dateStyle: "full", timeStyle: "short", timeZone: "Africa/Algiers",
-    });
-  } catch { return iso; }
-}
-
-// Envoi d'un template WhatsApp avec paramètres positionnels {{1}}, {{2}}, ...
-async function sendTemplate(to: string, template: string, params: string[]) {
-  const body = {
-    messaging_product: "whatsapp",
-    to,
-    type: "template",
-    template: {
-      name: template,
-      language: { code: "fr" },
-      components: params.length
-        ? [{ type: "body", parameters: params.map((t) => ({ type: "text", text: t })) }]
-        : [],
-    },
-  };
-  const res = await fetch(`${GRAPH}/${PHONE_ID}/messages`, {
-    method: "POST",
-    headers: { Authorization: `Bearer ${TOKEN}`, "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-  });
-  const json = await res.json();
-  if (!res.ok) console.error("WA error", template, JSON.stringify(json));
-  return json;
-}
 
 function ribLine(s: any): string {
   const t = s.rib_type === "baridimob" ? "BaridiMob"
@@ -108,6 +60,56 @@ async function premierEnvoi(reservationId: string, evenement: string): Promise<b
   return true;                                         // table absente : on n'empêche pas l'envoi
 }
 
+// ── E-mails de secours (même contenu que les templates WhatsApp) ────────────
+const lienSuivi = (r: any) => `${SITE}/salon/${encodeURIComponent(r._slug ?? "")}`;
+
+function mailConfirmation(r: any, salon: any, quand: string) {
+  return {
+    subject: `RDV confirmé chez ${salon.nom}`,
+    html: mailHtml("Votre rendez-vous est confirmé", [
+      `Bonjour ${esc(r.client_nom ?? "")},`,
+      `Votre rendez-vous chez <b>${esc(salon.nom)}</b>${r.prestation_nom ? " pour <b>" + esc(r.prestation_nom) + "</b>" : ""} est confirmé :`,
+      `<b style="font-size:16px">${esc(quand)}</b>`,
+      salon.adresse ? `📍 ${esc(salon.adresse)}` : "",
+    ].filter(Boolean)),
+  };
+}
+
+function mailDemandeAcompte(r: any, salon: any, quand: string) {
+  return {
+    subject: `Acompte à régler — ${salon.nom}`,
+    html: mailHtml("Un acompte est demandé pour votre rendez-vous", [
+      `Bonjour ${esc(r.client_nom ?? "")},`,
+      `Pour garantir votre rendez-vous du <b>${esc(quand)}</b> chez <b>${esc(salon.nom)}</b>, le salon demande un acompte de <b>${esc(fmtDA(r.acompte_montant))}</b>.`,
+      `Paiement : <b>${esc(ribLine(salon))}</b>`,
+      salon.rib_instructions ? esc(salon.rib_instructions) : "",
+      `Après le versement, envoyez la photo du reçu depuis la page de réservation : <a href="${lienSuivi(r)}" style="color:#D26F1A">${esc(salon.nom)}</a>.`,
+      `Votre rendez-vous sera confirmé dès que le salon aura validé l'acompte.`,
+    ].filter(Boolean)),
+  };
+}
+
+function mailAcompteValide(r: any, salon: any, quand: string) {
+  return {
+    subject: `Acompte validé — RDV confirmé chez ${salon.nom}`,
+    html: mailHtml("Acompte validé : votre rendez-vous est confirmé", [
+      `Bonjour ${esc(r.client_nom ?? "")},`,
+      `<b>${esc(salon.nom)}</b> a bien reçu votre acompte. Votre rendez-vous du <b>${esc(quand)}</b> est confirmé.`,
+    ]),
+  };
+}
+
+function mailGerant(titre: string, r: any, quand: string) {
+  return {
+    subject: `Waqqti — ${titre}`,
+    html: mailHtml(titre, [
+      `<b>${esc(r.prestation_nom ?? "Prestation")}</b> · ${esc(quand)}`,
+      `Client : <b>${esc(r.client_nom ?? "client")}</b> · ${esc(r.client_telephone ?? "—")}`,
+      `<a href="${SITE}/pro/dashboard" style="color:#D26F1A">Ouvrir mon espace pro</a>`,
+    ]),
+  };
+}
+
 Deno.serve(async (req) => {
   // Vérif du secret partagé (le webhook Supabase doit envoyer x-webhook-secret)
   if (WEBHOOK_SECRET && req.headers.get("x-webhook-secret") !== WEBHOOK_SECRET) {
@@ -122,40 +124,59 @@ Deno.serve(async (req) => {
   const old = payload.old_record;             // ancienne ligne (UPDATE)
   if (!row || !row.salon_id) return new Response("skip", { status: 200 });
 
-  // Salon (nom + RIB + tél gérant)
+  // Salon (nom + RIB + tél gérant + propriétaire pour l'e-mail de secours)
   const { data: salon } = await admin
     .from("salons").select("*").eq("id", row.salon_id).single();
   if (!salon) return new Response("no salon", { status: 200 });
+  row._slug = salon.slug;
 
   const clientWa = toWa(row.client_telephone);
   const gerantWa = toWa(salon.telephone);
   const quand = fmtDate(row.date_rdv);
+
+  // E-mails (secours quand le quota WhatsApp de la formule Solo est atteint)
+  const clientMail = await emailClient(row);
+  const gerantMail = await emailGerant(salon);
+  const versClient = !!(clientWa || clientMail);
+  const versGerant = !!(gerantWa || gerantMail);
 
   // Acompte attendu (pas encore validé) ?
   const acompteDu = (r: any) =>
     !!r && (r.acompte_statut === "en_attente" || r.acompte_statut === "refuse") &&
     Number(r.acompte_montant || 0) > 0;
 
+  const demandeAcompte = () => notifier({
+    salon,
+    wa: { to: clientWa, template: "waqqti_demande_acompte",
+          params: [salon.nom, fmtDA(row.acompte_montant), ribLine(salon)] },
+    mail: { to: clientMail, ...mailDemandeAcompte(row, salon, quand) },
+  });
+
   try {
     if (type === "INSERT") {
-      if (clientWa) {
+      if (versClient) {
         if (acompteDu(row)) {
           // Acompte requis : PAS de message « confirmé ». Uniquement la demande
           // d'acompte, une seule fois pour cette réservation.
-          if (await premierEnvoi(row.id, "demande_acompte")) {
-            await sendTemplate(clientWa, "waqqti_demande_acompte",
-              [salon.nom, fmtDA(row.acompte_montant), ribLine(salon)]);
-          }
+          if (await premierEnvoi(row.id, "demande_acompte")) await demandeAcompte();
         } else if (await premierEnvoi(row.id, "confirmation")) {
-          await sendTemplate(clientWa, "waqqti_confirmation",
-            [row.client_nom ?? "client", salon.nom, row.prestation_nom ?? "prestation", quand]);
+          await notifier({
+            salon,
+            wa: { to: clientWa, template: "waqqti_confirmation",
+                  params: [row.client_nom ?? "client", salon.nom, row.prestation_nom ?? "prestation", quand] },
+            mail: { to: clientMail, ...mailConfirmation(row, salon, quand) },
+          });
         }
       }
       // Notification gérant
-      if (gerantWa && await premierEnvoi(row.id, "nouveau_rdv")) {
-        await sendTemplate(gerantWa, "waqqti_nouveau_rdv",
-          [row.prestation_nom ?? "prestation", row.client_nom ?? "client",
-           row.client_telephone ?? "—", quand]);
+      if (versGerant && await premierEnvoi(row.id, "nouveau_rdv")) {
+        await notifier({
+          salon,
+          wa: { to: gerantWa, template: "waqqti_nouveau_rdv",
+                params: [row.prestation_nom ?? "prestation", row.client_nom ?? "client",
+                         row.client_telephone ?? "—", quand] },
+          mail: { to: gerantMail, ...mailGerant("Nouveau rendez-vous", row, quand) },
+        });
       }
     } else if (type === "UPDATE" && old) {
       if (row.statut === "annule") {
@@ -166,25 +187,32 @@ Deno.serve(async (req) => {
       // → prévenir le gérant une fois par cycle (l'échéance change à chaque refus).
       const nouveauJustif = !!row.justificatif_url && row.acompte_statut === "en_attente" &&
         (row.justificatif_url !== old.justificatif_url || old.acompte_statut === "refuse");
-      if (nouveauJustif && gerantWa
+      if (nouveauJustif && versGerant
           && await premierEnvoi(row.id, "justif:" + (row.acompte_deadline ?? ""))) {
-        await sendTemplate(gerantWa, "waqqti_nouveau_rdv",
-          ["Justificatif d'acompte à vérifier", row.client_nom ?? "client",
-           row.client_telephone ?? "—", quand]);
+        await notifier({
+          salon,
+          wa: { to: gerantWa, template: "waqqti_nouveau_rdv",
+                params: ["Justificatif d'acompte à vérifier", row.client_nom ?? "client",
+                         row.client_telephone ?? "—", quand] },
+          mail: { to: gerantMail, ...mailGerant("Justificatif d'acompte à vérifier", row, quand) },
+        });
       }
 
       if (row.acompte_statut !== old.acompte_statut) {
         // Acompte validé → la réservation devient confirmée
-        if (row.acompte_statut === "recu" && clientWa
+        if (row.acompte_statut === "recu" && versClient
             && await premierEnvoi(row.id, "acompte_valide")) {
-          await sendTemplate(clientWa, "waqqti_acompte_valide", [salon.nom, quand]);
+          await notifier({
+            salon,
+            wa: { to: clientWa, template: "waqqti_acompte_valide", params: [salon.nom, quand] },
+            mail: { to: clientMail, ...mailAcompteValide(row, salon, quand) },
+          });
         }
         // Justificatif refusé → redemander l'acompte, seulement si un reçu
         // avait réellement été envoyé (sinon c'est un doublon inutile).
-        if (row.acompte_statut === "refuse" && clientWa && old.justificatif_url
+        if (row.acompte_statut === "refuse" && versClient && old.justificatif_url
             && await premierEnvoi(row.id, "refus:" + (row.acompte_deadline ?? ""))) {
-          await sendTemplate(clientWa, "waqqti_demande_acompte",
-            [salon.nom, fmtDA(row.acompte_montant), ribLine(salon)]);
+          await demandeAcompte();
         }
       }
     }

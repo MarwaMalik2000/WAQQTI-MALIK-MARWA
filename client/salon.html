@@ -216,7 +216,7 @@
       margin-left:16px;
     }
 
-    /* ── EMPLOYÉS (formule confort/premium) ── */
+    /* ── EMPLOYÉS (agendas par membre de l'équipe) ── */
     .employes-grid {
       display:grid; grid-template-columns:repeat(auto-fit, minmax(140px,1fr));
       gap:12px; margin-bottom:20px;
@@ -613,7 +613,7 @@
  
   <!-- ═══════════ ÉTAPE 2 : DATE + EMPLOYÉ + HEURE ═══════════ -->
   <div class="step-content" id="step-2">
-    <!-- CHOIX EMPLOYÉ (formule confort/premium) -->
+    <!-- CHOIX EMPLOYÉ (agenda par membre de l'équipe) -->
     <div class="card" id="employes-card">
       <h2 class="card-title" data-i18n="book.pref_titre">Choisissez votre préférence</h2>
       <p class="card-sub" data-i18n="book.pref_sub">Avec qui souhaitez-vous prendre rendez-vous ?</p>
@@ -1026,15 +1026,10 @@ async function initSalon() {
   // Charger prestations
   await loadPrestations(salon.id);
  
-  // Charger employés (si formule ≥ confort)
-  if (['confort', 'premium'].includes(salon.formule)) {
-    await loadEmployes(salon.id);
-  } else {
-    // Cacher la section employés
-    const empCard = document.getElementById('employes-card');
-    if (empCard) empCard.style.display = 'none';
-  }
- 
+  // Charger employés : toutes les formules (Solo = 2 agendas, Salon = illimité).
+  // loadEmployes masque la section s'il n'y a aucun membre actif.
+  await loadEmployes(salon.id);
+
   // Régénérer les dates avec les jours de fermeture du salon
   generateDates();
 }
@@ -1350,7 +1345,7 @@ function selectPrestation(item, p) {
   reservation.duree = p.duree_minutes;
   reservation.prix = p.prix;
   // Acompte éventuel (config gérant sur la prestation)
-  reservation.acompteMontant = window.WAQQTI ? WAQQTI.calcAcompte(p) : 0;
+  reservation.acompteMontant = window.WAQQTI ? WAQQTI.calcAcompte(p, reservation.salon) : 0;
   reservation.acompteRequis = reservation.acompteMontant > 0;
   const acompteTxt = reservation.acompteRequis
     ? ` · acompte ${Number(reservation.acompteMontant).toLocaleString('fr')} DA`
@@ -1409,6 +1404,9 @@ async function loadEmployes(salonId) {
  
   const grid = document.querySelector('.employes-grid');
   if (!grid) return;
+  // Aucun membre actif : pas de choix d'employé à proposer
+  const empCard = document.getElementById('employes-card');
+  if (empCard) empCard.style.display = (employes && employes.length) ? '' : 'none';
  
   // Garder seulement "Peu importe"
   const items = grid.querySelectorAll('.employe-card');
