@@ -109,11 +109,35 @@
   }
 
   /* ---------------------------------------------------------
+     4. FORMULES — 2 formules (miroir de limites_formule() en base,
+        qui reste l'arbitre final via les triggers Supabase).
+        max_agendas / quota_whatsapp : null = illimité.
+        Essai (30 j, 60 j pour un salon fondateur) = tout débloqué.
+        Les anciennes valeurs restent reconnues :
+        essentielle → Solo, confort / premium → Salon.
+     --------------------------------------------------------- */
+  var FORMULES = {
+    solo:  { code: 'solo',  nom: 'Solo',  prix: 3900, max_agendas: 2,    max_categories: 1, acompte: false, quota_whatsapp: 1500, photos: 5 },
+    salon: { code: 'salon', nom: 'Salon', prix: 6900, max_agendas: null, max_categories: 3, acompte: true,  quota_whatsapp: null, photos: 15 },
+    trial: { code: 'trial', nom: 'Essai', prix: 0,    max_agendas: null, max_categories: 3, acompte: true,  quota_whatsapp: null, photos: 15 }
+  };
+  function codeFormule(f) {
+    if (f === 'solo' || f === 'essentielle') return 'solo';
+    if (f === 'trial') return 'trial';
+    return 'salon';
+  }
+  function formule(salon) {
+    return FORMULES[codeFormule(salon && salon.formule)];
+  }
+  function dureeEssai(salon) { return (salon && salon.fondateur) ? 60 : 30; }
+
+  /* ---------------------------------------------------------
      5. ACOMPTE — calcul du montant à partir de la config prestation
         prestation.acompte_actif / acompte_type / acompte_valeur
      --------------------------------------------------------- */
-  function calcAcompte(prestation) {
+  function calcAcompte(prestation, salon) {
     if (!prestation || !prestation.acompte_actif) return 0;
+    if (salon && !formule(salon).acompte) return 0;   // formule Solo : pas d'acompte
     var val = Number(prestation.acompte_valeur) || 0;
     if (prestation.acompte_type === 'fixe') return Math.round(val);
     return Math.round((Number(prestation.prix) || 0) * val / 100); // pourcentage
@@ -224,6 +248,9 @@
     toast: toast,
     verifierAcces: verifierAcces,
     calcAcompte: calcAcompte,
+    FORMULES: FORMULES,
+    formule: formule,
+    dureeEssai: dureeEssai,
     ribLisible: ribLisible,
     uploadJustificatif: uploadJustificatif,
     uploadImage: uploadImage,

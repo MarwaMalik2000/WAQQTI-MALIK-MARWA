@@ -52,9 +52,9 @@
     .salon-meta { font-size:12px; color:var(--brun-l); margin-top:2px }
     .badge { padding:3px 9px; border-radius:50px; font-size:11px; font-weight:600 }
     .badge.trial { background:#FFF4E0; color:#B47700 }
-    .badge.essentielle { background:#E0EAFF; color:#3050C0 }
-    .badge.confort { background:#FFE5D0; color:var(--or-dk) }
-    .badge.premium { background:#F0E0FF; color:#7530C0 }
+    .badge.solo { background:#E0EAFF; color:#3050C0 }
+    .badge.salon { background:#FFE5D0; color:var(--or-dk) }
+    .badge.fondateur { background:#FFF1C2; color:#8A6200 }
     .salon-actions { display:flex; gap:6px }
     .icon-btn { padding:6px 12px; background:var(--cream); border:none; border-radius:8px; cursor:pointer; font-size:12px; font-family:inherit; transition:.18s var(--ease) }
     .icon-btn:hover { background:var(--cream2); transform:translateY(-1px) }
@@ -157,16 +157,21 @@
           <div class="form-row">
             <label>Formule</label>
             <select id="new-formule">
-              <option value="trial">Essai 30j (gratuit)</option>
-              <option value="essentielle">Essentielle</option>
-              <option value="confort">Confort</option>
-              <option value="premium">Premium</option>
+              <option value="trial">Essai gratuit (30 j · 60 j si fondateur)</option>
+              <option value="solo">Solo — 3 900 DA/mois</option>
+              <option value="salon">Salon — 6 900 DA/mois</option>
             </select>
           </div>
           <div class="form-row">
-            <label>Nb sièges (Essentielle)</label>
+            <label>Nb sièges <small style="color:var(--brun-l);font-weight:400">(Solo : 2 max)</small></label>
             <input type="number" id="new-sieges" value="1" min="1" max="20">
           </div>
+        </div>
+
+        <div class="form-row">
+          <label style="display:flex;align-items:center;gap:8px;cursor:pointer">
+            <input type="checkbox" id="new-fondateur"> ⭐ Salon fondateur <small style="color:var(--brun-l);font-weight:400">(60 jours d'essai · 30 places)</small>
+          </label>
         </div>
 
         <div class="form-row">
@@ -188,7 +193,7 @@
         </div>
 
         <div class="form-row">
-          <label>Catégories / spécialités</label>
+          <label>Catégories / spécialités <small style="color:var(--brun-l);font-weight:400" id="cats-max">(Solo : 1 · Salon / essai : 3)</small></label>
           <div id="new-cats" style="display:flex;flex-wrap:wrap;gap:8px">—</div>
         </div>
 
@@ -263,7 +268,20 @@ document.getElementById('create-form').addEventListener('submit', async e => {
     nb_sieges: parseInt(document.getElementById('new-sieges').value) || 1,
     genre: document.getElementById('new-genre').value || null,
     categories: Array.from(document.querySelectorAll('.cat-cb:checked')).map(x => x.value),
+    fondateur: document.getElementById('new-fondateur').checked,
   };
+  // Limites de la formule (vérifiées aussi par la base)
+  const F = WAQQTI.formule({ formule: payload.formule });
+  if (payload.categories.length > F.max_categories) {
+    alert.className = 'alert show error';
+    alert.textContent = `❌ La formule ${F.nom} est limitée à ${F.max_categories} catégorie(s).`;
+    return;
+  }
+  if (F.max_agendas && payload.nb_sieges > F.max_agendas) {
+    alert.className = 'alert show error';
+    alert.textContent = `❌ La formule ${F.nom} est limitée à ${F.max_agendas} sièges / agendas.`;
+    return;
+  }
 
   const { data, error } = await WAQQTI.supabase
     .from('salons').insert(payload).select().single();
@@ -334,7 +352,7 @@ async function loadSalons() {
   // Stats
   document.getElementById('stat-total').textContent = allSalons.length;
   document.getElementById('stat-trial').textContent = allSalons.filter(s => s.formule === 'trial').length;
-  document.getElementById('stat-paid').textContent = allSalons.filter(s => ['essentielle','confort','premium'].includes(s.formule)).length;
+  document.getElementById('stat-paid').textContent = allSalons.filter(s => s.formule !== 'trial').length;
 
   renderSalons(allSalons);
 }
@@ -351,12 +369,14 @@ function renderSalons(salons) {
     const trialInfo = s.formule === 'trial' && daysLeft !== null
       ? ` · ${daysLeft > 0 ? daysLeft + 'j restants' : 'EXPIRÉ'}`
       : '';
+    const F = WAQQTI.formule(s);
     return `
       <div class="salon-item">
         <div class="salon-item-info">
           <div class="salon-name">${s.nom}</div>
           <div class="salon-meta">
-            <span class="badge ${s.formule}">${s.formule}</span>
+            <span class="badge ${F.code}">${F.nom}</span>
+            ${s.fondateur ? '<span class="badge fondateur">⭐ Fondateur</span>' : ''}
             ${trialInfo} · ${s.wilaya || '—'}
           </div>
           <div class="salon-meta" style="margin-top:4px; font-family:monospace">/${s.slug}</div>
@@ -364,7 +384,8 @@ function renderSalons(salons) {
         </div>
         <div class="salon-actions">
           <button class="icon-btn" onclick="copyLink('${s.slug}')">📋 Lien</button>
-          <button class="icon-btn" onclick="changeFormule('${s.id}', '${s.formule}')">⚡ Formule</button>
+          <button class="icon-btn" onclick="changeFormule('${s.id}', '${F.code}')">⚡ Formule</button>
+          <button class="icon-btn" onclick="basculerFondateur('${s.id}', ${!!s.fondateur}, '${s.nom.replace(/'/g,'')}')">${s.fondateur ? '☆ Retirer fondateur' : '⭐ Fondateur'}</button>
           <button class="icon-btn" onclick="renouvelerEssai('${s.id}', '${s.nom.replace(/'/g,'')}')">♻️ Essai +30j</button>
           <button class="icon-btn" onclick="gererCompte('${s.id}', '${s.nom.replace(/'/g,'')}')">🔑 Compte</button>
           <button class="icon-btn" onclick="lierGerant('${s.id}', '${s.nom.replace(/'/g,'')}')">👤 Lier</button>
@@ -378,20 +399,26 @@ function renderSalons(salons) {
   chargerUsages(salons);
 }
 
+// Messages WhatsApp / e-mails du mois en cours, pour tous les salons (1 seul appel)
 async function chargerUsages(salons) {
+  const { data, error } = await WAQQTI.supabase.rpc('usage_messages_mois', { p_salon_id: null });
+  const parSalon = {};
+  (data || []).forEach(u => { parSalon[u.salon_id] = u; });
   for (const s of salons) {
     const el = document.getElementById('usage-' + s.id);
     if (!el) continue;
-    const { data, error } = await WAQQTI.supabase.rpc('usage_messages', { p_salon_id: s.id });
-    if (error || !data || !data.length) { el.textContent = 'Messages : —'; continue; }
-    const u = data[0];
-    if (u.depassement > 0) {
-      el.innerHTML = `Messages : <b>${u.envoyes}</b> / ${u.inclus} · ` +
-        `dépassement <b>${u.depassement}</b> = <b>${u.montant_depassement} DZD</b> à facturer`;
-      el.style.color = '#C0272E';
+    const u = parSalon[s.id];
+    if (error || !u) { el.textContent = 'Messages : —'; continue; }
+    const mail = u.email ? ` · ${u.email} e-mail(s)` : '';
+    const perdus = u.sans_canal ? ` · ${u.sans_canal} sans e-mail` : '';
+    if (u.quota_whatsapp) {
+      const plein = u.whatsapp >= u.quota_whatsapp;
+      el.innerHTML = `WhatsApp : <b>${u.whatsapp}</b> / ${u.quota_whatsapp}${plein ? ' · <b>bascule e-mail</b>' : ''}${mail}${perdus}`;
+      el.style.color = plein ? '#C0272E' : (u.whatsapp >= u.quota_whatsapp * 0.8 ? 'var(--or-dk)' : '');
     } else {
-      el.textContent = `Messages : ${u.envoyes} / ${u.inclus} (cycle depuis ${u.cycle_debut})`;
-      el.style.color = '';
+      const lourd = u.usage_raisonnable && u.whatsapp > u.usage_raisonnable;
+      el.innerHTML = `WhatsApp : <b>${u.whatsapp}</b> (illimité)${lourd ? ` · ⚠️ au-delà de ${u.usage_raisonnable}` : ''}${mail}`;
+      el.style.color = lourd ? 'var(--or-dk)' : '';
     }
   }
 }
@@ -468,16 +495,30 @@ async function supprimerSalon(id, nom) {
 }
 
 async function changeFormule(id, current) {
-  const formules = ['trial', 'essentielle', 'confort', 'premium'];
-  const choix = prompt(`Changer la formule (actuelle: ${current})\n\n1 = trial\n2 = essentielle\n3 = confort\n4 = premium`);
-  if (!choix || !['1','2','3','4'].includes(choix)) return;
+  const formules = ['trial', 'solo', 'salon'];
+  const choix = prompt(`Changer la formule (actuelle : ${current})\n\n1 = Essai\n2 = Solo — 3 900 DA/mois (2 agendas, 1 catégorie, pas d'acompte, 1 500 WhatsApp/mois)\n3 = Salon — 6 900 DA/mois (agendas illimités, 3 catégories, acompte, WhatsApp illimité)`);
+  if (!choix || !['1','2','3'].includes(choix.trim())) return;
 
   const newFormule = formules[parseInt(choix) - 1];
   const { error } = await WAQQTI.supabase
     .from('salons').update({ formule: newFormule }).eq('id', id);
 
   if (error) WAQQTI.toast(error.message, 'error');
-  else { WAQQTI.toast(`Formule changée : ${newFormule}`); loadSalons(); }
+  else { WAQQTI.toast(`Formule changée : ${WAQQTI.formule({ formule: newFormule }).nom}`); loadSalons(); }
+}
+
+// Salon fondateur : 60 jours d'essai au lieu de 30 (30 places).
+// Pendant l'essai, la base décale automatiquement la date de fin de ±30 jours.
+async function basculerFondateur(id, estFondateur, nom) {
+  const nb = allSalons.filter(s => s.fondateur).length;
+  const msg = estFondateur
+    ? `Retirer « ${nom} » des salons fondateurs ?\n(Si le salon est en essai, sa fin d'essai recule de 30 jours.)`
+    : `Marquer « ${nom} » comme salon fondateur ? (${nb}/30 places prises)\n(Si le salon est en essai, son essai passe à 60 jours.)`;
+  if (!confirm(msg)) return;
+  const { error } = await WAQQTI.supabase
+    .from('salons').update({ fondateur: !estFondateur }).eq('id', id);
+  if (error) WAQQTI.toast(error.message, 'error');
+  else { WAQQTI.toast(estFondateur ? 'Fondateur retiré' : 'Salon fondateur ⭐'); loadSalons(); }
 }
 
 window.addEventListener('load', async () => {

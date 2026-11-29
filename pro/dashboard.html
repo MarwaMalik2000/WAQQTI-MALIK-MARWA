@@ -249,7 +249,7 @@
   <div class="ks-card">
     <div class="big">🔒</div>
     <h2 data-i18n="pro.ks_titre">Votre essai est terminé</h2>
-    <p id="ks-msg" data-i18n="pro.ks_txt">Votre période d'essai de 30 jours est arrivée à échéance.
+    <p id="ks-msg" data-i18n="pro.ks_txt">Votre période d'essai gratuit est arrivée à échéance.
        Pour réactiver votre espace et continuer à recevoir des réservations,
        contactez-nous pour choisir votre formule.</p>
     <a class="btn" href="https://wa.me/213549829949" target="_blank" rel="noopener" data-i18n="pro.ks_btn">Réactiver mon compte via WhatsApp</a>
@@ -358,11 +358,13 @@ function majToggleLangue(){
 }
 function renderTrialPill(acces){
   var el=$('trial-pill');
+  var F=WAQQTI.formule(STATE.salon);
+  var fond=STATE.salon.fondateur?'<br><span style="font-size:11px">⭐ '+T('pro.fondateur','Salon fondateur')+'</span>':'';
   if(STATE.salon.formule==='trial' && acces.jours_restants!=null){
-    el.innerHTML = T('pro.essai_gratuit','Essai gratuit')+'<br><b>'+ltr(acces.jours_restants+' '+T('pro.jours_restants','jours restants'))+'</b>';
+    el.innerHTML = T('pro.essai_gratuit','Essai gratuit')+'<br><b>'+ltr(acces.jours_restants+' '+T('pro.jours_restants','jours restants'))+'</b>'+fond;
     el.style.display='block';
   } else if(STATE.salon.formule!=='trial'){
-    el.innerHTML = T('pro.formule','Formule')+'<br><b>'+T('pro.f_'+STATE.salon.formule, esc(STATE.salon.formule))+'</b>';
+    el.innerHTML = T('pro.formule','Formule')+'<br><b>'+T('pro.f_'+F.code, F.nom)+'</b>'+fond;
     el.style.display='block';
   } else { el.style.display='none'; }
 }
@@ -386,7 +388,7 @@ async function viewAgenda(){
       '<span>📍 '+T('pro.geo_txt','Renseignez votre position pour apparaître dans « Autour de moi » de l\'annuaire.')+'</span>'+
       '<button class="btn btn-sm" onclick="switchView(\'parametres\')">'+T('pro.geo_btn','Ajouter ma position')+'</button></div>'
     : '';
-  main.innerHTML = geoBanner + '<div class="page-head"><h1>'+T('pro.agenda','Agenda')+'</h1>'+
+  main.innerHTML = geoBanner + '<div id="quota-banner"></div>' + '<div class="page-head"><h1>'+T('pro.agenda','Agenda')+'</h1>'+
     '<div class="toolbar">'+
       '<button class="btn btn-sm" id="tab-jour">'+T('pro.jour','Jour')+'</button>'+
       '<button class="btn btn-ghost btn-sm" id="tab-mois">'+T('pro.mois','Mois')+'</button>'+
@@ -396,6 +398,28 @@ async function viewAgenda(){
   $('tab-jour').addEventListener('click', function(){ showJour(today); });
   $('tab-mois').addEventListener('click', function(){ var d=new Date(); showMois(d.getFullYear(), d.getMonth()); });
   showJour(today);
+  renderQuotaBanner();
+}
+/* ---- Quota WhatsApp (formule Solo) : bandeau à 80 % puis à 100 % ---- */
+async function chargerUsage(){
+  try{
+    var r=await sb().rpc('usage_messages_mois',{p_salon_id:STATE.salon.id});
+    STATE.usage=(r.data&&r.data[0])||null;
+  }catch(e){ STATE.usage=null; }
+  return STATE.usage;
+}
+async function renderQuotaBanner(){
+  var u=await chargerUsage(), box=$('quota-banner');
+  if(!box||!u||!u.quota_whatsapp) return;
+  var pct=u.whatsapp/u.quota_whatsapp;
+  if(pct<0.8){ box.innerHTML=''; return; }
+  var plein=u.whatsapp>=u.quota_whatsapp;
+  box.innerHTML='<div class="card" style="background:'+(plein?'#FDECEC':'#FFF6EE')+';border:1px solid '+(plein?'#E0454C':'var(--or-lt)')+';display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">'+
+    '<span>'+(plein
+      ? '✉️ '+T('pro.quota_plein','Vos messages WhatsApp du mois sont épuisés : vos clients sont prévenus par e-mail jusqu\'au 1er du mois. Aucun frais en plus.')
+      : '💬 '+T('pro.quota_80','Vous avez utilisé 80 % de vos messages WhatsApp du mois.'))+
+    ' <b>'+ltr(u.whatsapp+' / '+u.quota_whatsapp)+'</b></span>'+
+    '<button class="btn btn-sm" onclick="switchView(\'abonnement\')">'+T('pro.voir_formules','Voir les formules')+'</button></div>';
 }
 function showJour(dateStr){
   $('tab-jour').className='btn btn-sm'; $('tab-mois').className='btn btn-ghost btn-sm';
@@ -672,9 +696,11 @@ function formPrestation(p){
     '<div class="field" id="pmax-box" style="display:'+(p.prix_max!=null?'block':'none')+'"><label>'+T('pro.f_prix_max','Prix maxi (DA)')+'</label><input class="inp" type="number" id="p-prix-max" value="'+(p.prix_max!=null?p.prix_max:'')+'" placeholder="'+T('pro.f_prix_max_ph','ex : 3000')+'"></div>'+
     '<div class="field"><label>'+T('pro.f_description','Description (optionnel)')+'</label><textarea class="inp" id="p-desc" rows="3" style="resize:vertical" placeholder="'+T('pro.f_description_ph','Détaillez la prestation, ce qu\'elle inclut…')+'">'+esc(p.description||'')+'</textarea></div>'+
     '<div class="field"><label><input type="checkbox" id="p-actif" '+(p.actif===false?'':'checked')+'> '+T('pro.f_visible','Visible pour les clients')+'</label></div>'+
-    // ── Acompte ──
+    // ── Acompte (formule Salon uniquement) ──
     '<div style="border-top:1px solid #F3EADD;margin:6px 0 14px;padding-top:14px">'+
-    '<label style="font-weight:600;font-size:14px"><input type="checkbox" id="p-ac-actif" '+(p.acompte_actif?'checked':'')+' onchange="document.getElementById(\'ac-box\').style.display=this.checked?\'grid\':\'none\'"> '+T('pro.f_ac_demander','Demander un acompte pour cette prestation')+'</label>'+
+    (WAQQTI.formule(STATE.salon).acompte ? '' :
+      '<div style="margin-bottom:8px"><span class="pill or">'+T('pro.f_salon','Salon')+'</span> <span class="muted">'+T('pro.acompte_salon','L\'acompte est inclus dans la formule Salon (6 900 DA/mois).')+'</span></div>')+
+    '<label style="font-weight:600;font-size:14px'+(WAQQTI.formule(STATE.salon).acompte?'':';opacity:.5')+'"><input type="checkbox" id="p-ac-actif" '+(p.acompte_actif&&WAQQTI.formule(STATE.salon).acompte?'checked':'')+(WAQQTI.formule(STATE.salon).acompte?'':' disabled')+' onchange="document.getElementById(\'ac-box\').style.display=this.checked?\'grid\':\'none\'"> '+T('pro.f_ac_demander','Demander un acompte pour cette prestation')+'</label>'+
     '<div class="field-grid" id="ac-box" style="margin-top:12px;display:'+(p.acompte_actif?'grid':'none')+'">'+
     '<div class="field"><label>'+T('pro.f_ac_type','Type d\'acompte')+'</label><select class="inp" id="p-ac-type">'+
       '<option value="pourcentage"'+(p.acompte_type!=='fixe'?' selected':'')+'>'+T('pro.f_ac_pct','Pourcentage (%)')+'</option>'+
@@ -696,7 +722,7 @@ async function savePrestation(id){
     description:$('p-desc').value.trim()||null,
     duree_minutes:parseInt($('p-duree').value)||30,
     actif:$('p-actif').checked,
-    acompte_actif:$('p-ac-actif').checked,
+    acompte_actif:$('p-ac-actif').checked && WAQQTI.formule(STATE.salon).acompte,
     acompte_type:$('p-ac-type').value,
     acompte_valeur:parseFloat($('p-ac-val').value)||0
   };
@@ -715,11 +741,11 @@ async function delPrestation(id){
 /* ════════════ ÉQUIPE ════════════ */
 async function viewEquipe(){
   var main=$('main');
-  var locked=!['confort','premium'].includes(STATE.salon.formule) && STATE.salon.formule!=='trial';
+  var F=WAQQTI.formule(STATE.salon);
   main.innerHTML='<div class="page-head"><h1>'+T('pro.equipe','Équipe')+'</h1>'+
     '<button class="btn" onclick="formEmploye()">'+T('pro.ajouter','+ Ajouter')+'</button></div>'+
-    (locked?'<div class="card"><span class="pill or">Confort+</span> '+
-       '<span class="muted">'+T('pro.equipe_confort','Les profils d\'employés sont visibles par les clients à partir de la formule Confort.')+'</span></div>':'')+
+    (F.max_agendas?'<div class="card"><span class="pill or">'+T('pro.f_'+F.code,F.nom)+'</span> '+
+       '<span class="muted">'+T('pro.agendas_max','Votre formule inclut jusqu\'à {n} agendas (membres actifs). La formule Salon les rend illimités.').replace('{n}',F.max_agendas)+'</span></div>':'')+
     '<div id="eq-body"><div class="empty">'+T('common.chargement','Chargement…')+'</div></div>';
   loadEquipe();
 }
@@ -780,6 +806,16 @@ async function saveEmploye(id){
   var payload={salon_id:STATE.salon.id,nom:$('e-nom').value.trim(),
     ordre:parseInt($('e-ordre').value)||0,actif:$('e-actif').checked};
   if(!payload.nom){ WAQQTI.toast(T('pro.nom_requis','Le nom est requis'),'error'); return; }
+  // Limite d'agendas de la formule (vérifiée aussi côté base)
+  var F=WAQQTI.formule(STATE.salon);
+  if(F.max_agendas && payload.actif){
+    var c=await sb().from('employes').select('id').eq('salon_id',STATE.salon.id).eq('actif',true);
+    var autres=(c.data||[]).filter(function(x){ return x.id!==id; }).length;
+    if(autres>=F.max_agendas){
+      WAQQTI.toast(T('pro.agendas_plein','Limite de {n} agendas atteinte. Passez en formule Salon pour ajouter un membre.').replace('{n}',F.max_agendas),'error');
+      return;
+    }
+  }
   var r= id ? await sb().from('employes').update(payload).eq('id',id)
             : await sb().from('employes').insert(payload);
   if(r.error) WAQQTI.toast(r.error.message,'error'); else { WAQQTI.toast(T('pro.toast_enregistre','Enregistré')); viewEquipe(); }
@@ -894,7 +930,7 @@ function viewParametres(){
     '<button class="btn btn-sm" id="logo-save">'+T('pro.logo_upload','Téléverser le logo')+'</button>'+
     '<div id="logo-status" style="font-size:12px;margin-top:6px"></div>'+
     '</div></div></div>'+
-    // ── Galerie du salon (Confort = 5, Premium = 10) ──
+    // ── Galerie du salon (Solo = 5, Salon / essai = 15) ──
     galerieCardHTML(s)+
     '<div class="card" style="max-width:820px">'+
     '<div class="field"><label>'+T('pro.p_nom_salon','Nom du salon')+'</label><input class="inp" id="s-nom" value="'+esc(s.nom||'')+'"></div>'+
@@ -908,7 +944,8 @@ function viewParametres(){
       '<option value="creneau"'+(s.mode_reservation==='creneau'?' selected':'')+'>'+T('pro.p_mode_creneau','Par créneau horaire')+'</option>'+
       '<option value="journee"'+(s.mode_reservation==='journee'?' selected':'')+'>'+T('pro.p_mode_journee','À la journée (sans horaire)')+'</option>'+
     '</select></div>'+
-    '<div class="field"><label>'+T('pro.p_sieges','Nombre de sièges')+'</label><input class="inp" type="number" id="s-sieges" min="1" max="50" value="'+(s.nb_sieges||1)+'"></div></div>'+
+    '<div class="field"><label>'+T('pro.p_sieges','Nombre de sièges')+'</label><input class="inp" type="number" id="s-sieges" min="1" max="'+(WAQQTI.formule(s).max_agendas||50)+'" value="'+(s.nb_sieges||1)+'">'+
+      (WAQQTI.formule(s).max_agendas?'<small class="muted">'+T('pro.sieges_max','Formule {f} : {n} maximum').replace('{f}',WAQQTI.formule(s).nom).replace('{n}',WAQQTI.formule(s).max_agendas)+'</small>':'')+'</div></div>'+
     '<div class="field"><label>'+T('pro.p_capacite_jour','Plafond de réservations / jour (mode journée)')+' <small style="color:var(--brun-l);font-weight:400">'+T('pro.p_capacite_jour_hint','vide = illimité')+'</small></label><input class="inp" type="number" id="s-capjour" min="1" dir="ltr" value="'+(s.capacite_jour!=null?s.capacite_jour:'')+'" placeholder="'+T('pro.p_capacite_jour_ph','ex : 10')+'"></div>'+
     '<div class="field"><label>'+T('pro.p_annul_max','Annulation en ligne autorisée jusqu\'à (heures avant le RDV)')+' <small style="color:var(--brun-l);font-weight:400">'+T('pro.p_annul_hint','0 = jusqu\'au dernier moment')+'</small></label><input class="inp" type="number" id="s-annul" min="0" dir="ltr" value="'+(s.annulation_max_h!=null?s.annulation_max_h:24)+'"></div>'+
     '<button class="btn" id="s-save">'+T('common.enregistrer','Enregistrer')+'</button></div>'+
@@ -1048,14 +1085,14 @@ function renderQR(){
     var a=document.createElement('a'); a.href=data; a.download='qr-waqqti-'+(STATE.salon.slug||'salon')+'.png'; a.click();
   };
 }
-function galerieLimite(s){ return (s.formule==='premium'||s.formule==='trial')?15:(s.formule==='confort'?5:1); }
+function galerieLimite(s){ return WAQQTI.formule(s).photos; }
 function galerieCardHTML(s){
   var lim=galerieLimite(s), pics=s.photos||[];
   var head='<div class="card" style="max-width:820px">'+
     '<h3 style="font-size:20px;margin-bottom:4px">'+T('pro.gal_titre','📸 Galerie du salon')+'</h3>';
   if(lim===0){
     return head+'<p class="muted" style="margin-bottom:12px">'+T('pro.gal_sub','Ces photos s\'affichent sur votre page de réservation, sous le nom du salon.')+'</p>'+
-      '<div><span class="pill or">'+T('pro.f_confort','Confort')+'+</span> <span class="muted">'+T('pro.gal_upsell','Passez en formule Confort (5 photos) ou Premium (10 photos) pour présenter votre salon.')+'</span></div></div>';
+      '<div><span class="pill or">'+T('pro.f_salon','Salon')+'</span> <span class="muted">'+T('pro.gal_upsell','Passez en formule Salon (15 photos) pour présenter votre salon.')+'</span></div></div>';
   }
   var grid=pics.map(function(u,i){
     return '<div style="position:relative;width:92px;height:92px">'+
@@ -1172,25 +1209,53 @@ async function saveParametres(){
  
 /* ════════════ ABONNEMENT ════════════ */
 async function viewAbonnement(){
-  var s=STATE.salon, main=$('main');
+  var s=STATE.salon, main=$('main'), F=WAQQTI.formule(s);
   var acces=await WAQQTI.verifierAcces(s);
   var formules=[
-    {k:'essentielle',t:T('pro.f_essentielle','Essentielle'),d:T('pro.d_essentielle','Réservation par sièges, SMS limités')},
-    {k:'confort',t:T('pro.f_confort','Confort'),d:T('pro.d_confort','Profils employés, SMS illimités, choix de l\'employé')},
-    {k:'premium',t:T('pro.f_premium','Premium'),d:T('pro.d_premium','Agendas individuels, acompte, mise en avant, community manager')}
+    {k:'solo', prix:'3 900', items:[
+      T('pro.fs1','Jusqu\'à 2 agendas'),
+      T('pro.fs2','1 catégorie de prestations (ex. coiffure, ongles ou cils)'),
+      T('pro.fs3','1 500 messages WhatsApp / mois, puis notifications par e-mail'),
+      T('pro.fs4','Réservation en ligne 24h/24, rappels automatiques')]},
+    {k:'salon', prix:'6 900', items:[
+      T('pro.fl1','3 agendas et plus'),
+      T('pro.fl2','Jusqu\'à 3 catégories de prestations'),
+      T('pro.fl3','Acompte à la réservation'),
+      T('pro.fl4','WhatsApp illimité'),
+      T('pro.fl5','1 publication par mois sur les réseaux Waqqti')]}
   ];
   var etat = s.formule==='trial'
     ? '<span class="pill or">'+T('pro.essai','Essai')+' — '+(acces.jours_restants!=null?ltr(acces.jours_restants+' '+T('pro.j_restants','j restants')):'')+'</span>'
-    : '<span class="pill green">'+T('pro.f_'+s.formule, esc(s.formule))+'</span>';
+    : '<span class="pill green">'+T('pro.f_'+F.code, F.nom)+'</span>';
+  var fond = s.fondateur
+    ? '<div class="muted" style="margin-top:4px">⭐ '+T('pro.fondateur_txt','Salon fondateur : 60 jours d\'essai et tarif garanti.')+'</div>' : '';
+
   main.innerHTML='<div class="page-head"><h1>'+T('pro.abonnement','Abonnement')+'</h1></div>'+
-    '<div class="card"><div class="row"><div><b>'+T('pro.formule_actuelle','Formule actuelle')+'</b><div class="muted">'+T('pro.geree_waqqti','Gérée par Waqqti')+'</div></div>'+etat+'</div></div>'+
+    '<div class="card"><div class="row"><div><b>'+T('pro.formule_actuelle','Formule actuelle')+'</b><div class="muted">'+T('pro.geree_waqqti','Gérée par Waqqti')+'</div>'+fond+'</div>'+etat+'</div></div>'+
+    '<div class="card" id="usage-card"><b>'+T('pro.messages_mois','Messages du mois')+'</b><div class="muted">'+T('common.chargement','Chargement…')+'</div></div>'+
     '<div class="card"><h3 style="font-size:20px;margin-bottom:10px">'+T('pro.les_formules','Les formules')+'</h3>'+
     formules.map(function(f){
-      return '<div class="row"><div><b>'+f.t+'</b><div class="muted">'+f.d+'</div></div>'+
-        (s.formule===f.k?'<span class="pill green">'+T('pro.active','Active')+'</span>':'')+'</div>';
+      return '<div class="row" style="align-items:flex-start"><div><b>'+T('pro.f_'+f.k, WAQQTI.FORMULES[f.k].nom)+'</b> · '+ltr(f.prix+' '+T('pro.da_mois','DA/mois'))+
+        '<ul class="muted" style="margin:6px 0 0 18px;line-height:1.7">'+f.items.map(function(i){ return '<li>'+i+'</li>'; }).join('')+'</ul></div>'+
+        (F.code===f.k?'<span class="pill green">'+T('pro.active','Active')+'</span>':'')+'</div>';
     }).join('')+
     '<p class="muted" style="margin-top:14px">'+T('pro.changer_formule','Pour changer de formule, contacte ton conseiller Waqqti.')+'</p>'+
     '<a class="btn" style="margin-top:10px;display:inline-block" href="https://wa.me/213549829949" target="_blank" rel="noopener">'+T('pro.contacter_waqqti','Contacter Waqqti')+'</a></div>';
+
+  var u=await chargerUsage(), box=$('usage-card'); if(!box) return;
+  if(!u){ box.innerHTML='<b>'+T('pro.messages_mois','Messages du mois')+'</b><div class="muted">—</div>'; return; }
+  var html='<b>'+T('pro.messages_mois','Messages du mois')+'</b>';
+  if(u.quota_whatsapp){
+    var pct=Math.min(100, Math.round(u.whatsapp*100/u.quota_whatsapp));
+    var col=pct>=100?'#E0454C':(pct>=80?'var(--or)':'#2D9E5F');
+    html+='<div style="margin:10px 0 6px;display:flex;justify-content:space-between"><span>WhatsApp</span><b>'+ltr(u.whatsapp+' / '+u.quota_whatsapp)+'</b></div>'+
+      '<div style="height:8px;border-radius:8px;background:#F3EADD;overflow:hidden"><div style="height:100%;width:'+pct+'%;background:'+col+'"></div></div>'+
+      '<div class="muted" style="margin-top:8px">'+T('pro.quota_regle','Au-delà, vos clients sont prévenus par e-mail (s\'ils ont renseigné leur adresse). Aucun frais supplémentaire. Le compteur repart à zéro le 1er de chaque mois.')+'</div>';
+  } else {
+    html+='<div style="margin-top:10px;display:flex;justify-content:space-between"><span>WhatsApp</span><b>'+ltr(u.whatsapp+'')+' · '+T('pro.illimite','illimité')+'</b></div>';
+  }
+  if(u.email) html+='<div style="margin-top:6px;display:flex;justify-content:space-between"><span>'+T('pro.emails','E-mails')+'</span><b>'+ltr(u.email+'')+'</b></div>';
+  box.innerHTML=html;
 }
 </script>
 </body>
