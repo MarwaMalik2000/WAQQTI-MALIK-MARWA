@@ -5,14 +5,12 @@
    (données temps réel : rendez-vous, dispos…). Ils passent direct au réseau.
    À enregistrer en chemin ABSOLU : navigator.serviceWorker.register('/service-worker.js')
    ============================================================ */
-var CACHE = 'waqqti-v5';
+var CACHE = 'waqqti-v6';
 
 // Coquille de l'app mise en cache à l'installation (ajuste si besoin).
 var PRECACHE = [
   '/',
   '/manifest.json',
-  '/assets/config.js',
-  '/assets/i18n.js',
   '/client/salon',
   '/pro/dashboard'
 ];
