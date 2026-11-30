@@ -97,8 +97,12 @@ begin
     raise exception 'Durée invalide (1, 3 ou 12 mois)';
   end if;
 
-  select abonne_jusqu_au into v_fin from public.salons where id = p_salon_id;
-  if not found then raise exception 'Salon introuvable'; end if;
+  if not exists (select 1 from public.salons where id = p_salon_id) then
+    raise exception 'Salon introuvable';
+  end if;
+  -- (pas de « select … into » : l'éditeur SQL de Supabase le prend pour
+  --  une création de table et y ajoute un « enable row level security »)
+  v_fin := (select abonne_jusqu_au from public.salons where id = p_salon_id);
 
   -- On prolonge depuis l'échéance si elle n'est pas passée, sinon depuis aujourd'hui.
   v_fin := (greatest(coalesce(v_fin, v_auj), v_auj) + make_interval(months => p_mois))::date;
