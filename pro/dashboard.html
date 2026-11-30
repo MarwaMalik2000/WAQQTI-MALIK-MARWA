@@ -897,7 +897,7 @@ async function loadAvisPro(){
   if(!list.length){ b.innerHTML='<div class="card empty">'+T('pro.avis_aucun','Aucun avis pour le moment.')+'</div>'; return; }
   b.innerHTML='<div class="card">'+list.map(function(a){
     var d=new Date(a.created_at);
-    var photo=a.photo_url?'<img alt="Photo de l\'avis client" src="'+esc(a.photo_url)+'" onclick="window.open(\''+esc(a.photo_url)+'\',\'_blank\')" style="width:60px;height:60px;border-radius:8px;object-fit:cover;cursor:pointer;flex-shrink:0">':'';
+    var photo=a.photo_url?'<img alt="Photo de l\'avis client" src="'+esc(a.photo_url)+'" onclick="window.open(this.src,\'_blank\',\'noopener\')" style="width:60px;height:60px;border-radius:8px;object-fit:cover;cursor:pointer;flex-shrink:0">':'';
     var rep=a.reponse?'<div style="margin-top:8px;background:var(--cream);border-radius:10px;padding:9px 12px"><b style="font-size:12px">↳ '+T('pro.avis_votre_reponse','Votre réponse')+'</b><div style="margin-top:2px">'+esc(a.reponse)+'</div></div>':'';
     return '<div style="border-bottom:1px solid #F3EADD;padding:12px 0">'+
       '<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px">'+
