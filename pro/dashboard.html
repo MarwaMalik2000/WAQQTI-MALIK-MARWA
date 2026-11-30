@@ -8,10 +8,10 @@
   <meta name="theme-color" content="#F68423"/>
   <link rel="manifest" href="../manifest.json"/>
   <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600;700&family=DM+Sans:wght@300;400;500;600;700&family=Amiri:wght@700&family=Tajawal:wght@400;500;700&display=swap" rel="stylesheet"/>
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.0/dist/umd/supabase.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
   <!-- i18n.js dans le <head> (obligatoire : jourCourt() utilisé au chargement) -->
-  <script src="../assets/i18n.js?v=20261129"></script>
+  <script src="../assets/i18n.js?v=20261130"></script>
   <script src="../assets/config.js?v=20261129" defer></script>
   <style>
     :root{
@@ -285,9 +285,9 @@ function boot(){
   bindStatic();
   sb().auth.getSession().then(function(res){
     var session = res && res.data && res.data.session;
-    if(session && session.user){ onLogin(session.user); }
+    if(session && session.user){ onLogin(session.user).catch(erreurChargement); }
     else { showLogin(); }
-  });
+  }).catch(erreurChargement);
 }
 document.addEventListener('DOMContentLoaded', boot);
  
@@ -316,7 +316,16 @@ async function doLogin(e){
   var r = await sb().auth.signInWithPassword({ email:email, password:password });
   btn.disabled=false; btn.textContent=T('pro.connexion','Se connecter');
   if(r.error){ err.textContent = '❌ '+ (r.error.message || T('pro.identifiants_invalides','Identifiants invalides')); return; }
-  onLogin(r.data.user);
+  onLogin(r.data.user).catch(erreurChargement);
+}
+// Si quelque chose plante au démarrage, on l'explique au lieu de rester
+// bloqué sur « Chargement… ».
+function erreurChargement(e){
+  console.error('[WAQQTI] démarrage espace gérant :', e);
+  var m=$('main'); if(!m) return;
+  m.innerHTML='<div class="card empty">'+
+    T('pro.erreur_chargement','Un problème est survenu au chargement de votre espace.')+
+    '<br><br><button class="btn" onclick="location.reload()">'+T('pro.recharger','Recharger la page')+'</button></div>';
 }
 async function doLogout(){ await sb().auth.signOut(); location.reload(); }
  
@@ -375,14 +384,17 @@ function switchView(view){
   document.querySelectorAll('.nav-item').forEach(function(el){
     el.classList.toggle('active', el.dataset.view===view);
   });
-  ({agenda:viewAgenda,acomptes:viewAcomptes,clients:viewClients,prestations:viewPrestations,
-    equipe:viewEquipe,avis:viewAvis,attente:viewAttente,parametres:viewParametres,abonnement:viewAbonnement}[view]||viewAgenda)();
+  try{
+    var p=({agenda:viewAgenda,acomptes:viewAcomptes,clients:viewClients,prestations:viewPrestations,
+      equipe:viewEquipe,avis:viewAvis,attente:viewAttente,parametres:viewParametres,abonnement:viewAbonnement}[view]||viewAgenda)();
+    if(p && p.catch) p.catch(erreurChargement);
+  }catch(e){ erreurChargement(e); }
 }
  
 /* ════════════ AGENDA (Jour / Mois) ════════════ */
 async function viewAgenda(){
   var main=$('main');
-  var today=new Date().toISOString().slice(0,10);
+  var today=algJour(new Date()); // jour courant en heure d'Algérie (pas UTC)
   var geoBanner=(!STATE.salon.latitude||!STATE.salon.longitude)
     ? '<div class="card" style="background:#FFF6EE;border:1px solid var(--or-lt);display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">'+
       '<span>📍 '+T('pro.geo_txt','Renseignez votre position pour apparaître dans « Autour de moi » de l\'annuaire.')+'</span>'+
@@ -667,6 +679,7 @@ async function loadPrestations(){
     .order('ordre',{ascending:true});
   var b=$('pr-body'); if(!b) return;
   var list=r.data||[];
+  STATE.prestations=list;
   if(!list.length){ b.innerHTML='<div class="card empty">'+T('pro.aucune_prestation','Aucune prestation. Ajoute ta première prestation.')+'</div>'; return; }
   b.innerHTML='<div class="card">'+list.map(function(p){
     var acBadge=p.acompte_actif?' <span class="pill or">💳 '+ltr(p.acompte_type==='fixe'?fmtPrix(p.acompte_valeur):(p.acompte_valeur+'%'))+'</span>':'';
@@ -675,9 +688,17 @@ async function loadPrestations(){
       (p.actif?'':' <span class="pill gray">'+T('pro.masquee','masquée')+'</span>')+acBadge+
       '<div class="muted">'+esc(p.categorie||'')+' · '+p.duree_minutes+' '+T('pro.min','min')+'</div>'+desc+'</div></div>'+
       '<div class="toolbar"><b>'+fmtPrixP(p)+'</b>'+
-      '<button class="btn btn-ghost btn-sm" onclick=\'formPrestation('+JSON.stringify(p)+')\'>'+T('pro.modifier','Modifier')+'</button>'+
+      '<button class="btn btn-ghost btn-sm" onclick="editPrestation(\''+p.id+'\')">'+T('pro.modifier','Modifier')+'</button>'+
       '<button class="btn btn-ghost btn-sm" onclick="delPrestation(\''+p.id+'\')">🗑</button></div></div>';
   }).join('')+'</div>';
+}
+// Les boutons « Modifier » ne passent que l'id (un nom avec une apostrophe
+// cassait l'ancien onclick qui contenait tout l'objet en JSON).
+function editPrestation(id){
+  formPrestation((STATE.prestations||[]).find(function(x){ return x.id===id; }));
+}
+function editEmploye(id){
+  formEmploye((STATE.employes||[]).find(function(x){ return x.id===id; }));
 }
 function formPrestation(p){
   p=p||{}; var isEdit=!!p.id;
@@ -752,6 +773,7 @@ async function viewEquipe(){
 async function loadEquipe(){
   var r=await sb().from('employes').select('*').eq('salon_id',STATE.salon.id).order('ordre',{ascending:true});
   var b=$('eq-body'); if(!b) return; var list=r.data||[];
+  STATE.employes=list;
   if(!list.length){ b.innerHTML='<div class="card empty">'+T('pro.aucun_membre','Aucun membre. Ajoute ton équipe.')+'</div>'; return; }
   // Compter les RDV (non annulés) par membre
   var counts={};
@@ -761,13 +783,14 @@ async function loadEquipe(){
     var n=counts[e.id]||0;
     return '<div class="row"><div><b>'+esc(e.nom)+'</b>'+(e.actif?'':' <span class="pill gray">'+T('pro.inactif','inactif')+'</span>')+
       ' <span class="pill or">'+ltr(n+' '+T('pro.rdv','RDV'))+'</span>'+
-      '<div class="muted" style="margin-top:2px;cursor:pointer;text-decoration:underline" onclick="viewEmployeRdv(\''+e.id+'\','+JSON.stringify(e.nom).replace(/"/g,'&quot;')+')">'+T('pro.voir_rdv','Voir ses rendez-vous')+'</div></div>'+
+      '<div class="muted" style="margin-top:2px;cursor:pointer;text-decoration:underline" onclick="viewEmployeRdv(\''+e.id+'\')">'+T('pro.voir_rdv','Voir ses rendez-vous')+'</div></div>'+
       '<div class="toolbar">'+
-      '<button class="btn btn-ghost btn-sm" onclick=\'formEmploye('+JSON.stringify(e)+')\'>'+T('pro.modifier','Modifier')+'</button>'+
+      '<button class="btn btn-ghost btn-sm" onclick="editEmploye(\''+e.id+'\')">'+T('pro.modifier','Modifier')+'</button>'+
       '<button class="btn btn-ghost btn-sm" onclick="delEmploye(\''+e.id+'\')">🗑</button></div></div>';
   }).join('')+'</div>';
 }
-async function viewEmployeRdv(id, nom){
+async function viewEmployeRdv(id){
+  var nom=((STATE.employes||[]).find(function(x){ return x.id===id; })||{}).nom||'';
   var main=$('main');
   main.innerHTML='<div class="page-head"><h1>'+esc(nom)+'</h1>'+
     '<button class="btn btn-ghost" onclick="viewEquipe()">'+T('pro.retour','← Retour')+'</button></div>'+

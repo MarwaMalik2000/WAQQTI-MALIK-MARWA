@@ -21,7 +21,13 @@ const SITE = "https://www.waqqti.com";
 Deno.serve(async (req) => {
   try {
     const WEBHOOK_SECRET = Deno.env.get("WEBHOOK_SECRET") ?? "";
-    if (WEBHOOK_SECRET && req.headers.get("x-webhook-secret") !== WEBHOOK_SECRET) {
+    // Refus si le secret n'est pas configuré : sinon n'importe qui pourrait
+  // appeler la fonction et faire partir des messages à nos frais.
+  if (!WEBHOOK_SECRET) {
+    console.error("❌ WEBHOOK_SECRET manquant : appel refusé (Supabase → Edge Functions → Secrets).");
+    return new Response("server misconfigured", { status: 500 });
+  }
+  if (req.headers.get("x-webhook-secret") !== WEBHOOK_SECRET) {
       return new Response("unauthorized", { status: 401 });
     }
     const RESEND = Deno.env.get("RESEND_API_KEY");
