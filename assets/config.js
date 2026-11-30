@@ -105,7 +105,24 @@
       if (jours <= 0) return { actif: false, raison: 'essai_expire', jours_restants: 0 };
       return { actif: true, raison: 'essai', jours_restants: jours };
     }
+    // Abonné (Solo / Salon) : bloqué après l'échéance + 3 jours de grâce
+    // (même règle que abonnement_a_jour() en base).
+    if (salon.abonne_jusqu_au) {
+      var j = joursAvantEcheance(salon.abonne_jusqu_au);
+      if (j < -JOURS_GRACE) {
+        return { actif: false, raison: 'abonnement_expire', jours_restants: 0, echeance: salon.abonne_jusqu_au };
+      }
+      return { actif: true, raison: 'abonne', jours_restants: j, echeance: salon.abonne_jusqu_au };
+    }
     return { actif: true, raison: 'abonne', jours_restants: null };
+  }
+
+  // Jours entre aujourd'hui (heure d'Algérie) et une date AAAA-MM-JJ.
+  // 0 = c'est aujourd'hui, négatif = dépassée.
+  var JOURS_GRACE = 3;
+  function joursAvantEcheance(dateISO) {
+    var auj = new Date().toLocaleDateString('en-CA', { timeZone: 'Africa/Algiers' });
+    return Math.round((Date.parse(dateISO) - Date.parse(auj)) / 86400000);
   }
 
   /* ---------------------------------------------------------
@@ -247,6 +264,8 @@
     formatPrix: formatPrix,
     toast: toast,
     verifierAcces: verifierAcces,
+    joursAvantEcheance: joursAvantEcheance,
+    JOURS_GRACE: JOURS_GRACE,
     calcAcompte: calcAcompte,
     FORMULES: FORMULES,
     formule: formule,

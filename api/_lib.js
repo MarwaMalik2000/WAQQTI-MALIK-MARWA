@@ -104,7 +104,12 @@ async function sb(chemin, { timeoutMs = 4000 } = {}) {
    essai expiré n'est plus présenté à Google. */
 function accesActif(s) {
   if (!s || s.actif === false) return false;
-  if (s.formule !== 'trial') return true;
+  if (s.formule !== 'trial') {
+    // Abonné : échéance + 3 jours de grâce (comme abonnement_a_jour() en base)
+    if (!s.abonne_jusqu_au) return true;
+    const auj = new Date().toLocaleDateString('en-CA', { timeZone: 'Africa/Algiers' });
+    return (Date.parse(s.abonne_jusqu_au) - Date.parse(auj)) / 86400000 >= -3;
+  }
   if (!s.trial_end_date) return true;
   return new Date(s.trial_end_date).getTime() > Date.now();
 }
