@@ -231,13 +231,12 @@ let allSalons = [];
 
 // ── Catégories (partagées avec l'annuaire) ──
 const CAT_LABELS = {
-  barber:'Barber & coiffure hommes', bienetre_h:'Bien-être hommes',
-  coiffure_maquillage:'Coiffure & maquillage', onglerie:'Onglerie', spa:'Bien-être & spa',
-  soin_visage:'Esthétique & soin du visage', regard:'Beauté du regard', mariage:'Mariage & événements'
+  coiffure:'Coiffure (Hommes & Femmes)', onglerie:'Onglerie', maquillage:'Maquillage',
+  regard:'Beauté du regard', soin_visage:'Soin du visage', spa:'Spa & massage', bienetre:'Bien-être'
 };
-const CATS_H = ['barber','bienetre_h'];
-const CATS_F = ['coiffure_maquillage','onglerie','spa','soin_visage','regard','mariage'];
-function catsForGenre(g){ return g==='homme'?CATS_H : g==='femme'?CATS_F : g==='mixte'?CATS_H.concat(CATS_F) : []; }
+const CAT_KEYS = Object.keys(CAT_LABELS);
+// Toutes les catégories sont proposées quel que soit le genre (coiffure = hommes et femmes)
+function catsForGenre(g){ return CAT_KEYS; }
 function renderCats(){
   const g = document.getElementById('new-genre').value;
   const box = document.getElementById('new-cats');
