@@ -214,6 +214,15 @@
       </div>
     </div>
 
+    <!-- AVIS SIGNALÉS -->
+    <div class="card">
+      <h2>🚩 Avis signalés</h2>
+      <p style="font-size:13px;color:var(--brun-l);margin-bottom:12px">Les gérants ne peuvent plus supprimer un avis : ils le signalent ici. Supprime seulement les faux avis, insultes ou avis sur le mauvais salon.</p>
+      <div id="signalements">
+        <div style="text-align:center; padding:20px; color:var(--brun-l)">Chargement...</div>
+      </div>
+    </div>
+
   </div>
 </div>
 
@@ -569,6 +578,48 @@ async function basculerFondateur(id, estFondateur) {
   else { WAQQTI.toast(estFondateur ? 'Fondateur retiré' : 'Salon fondateur ⭐'); loadSalons(); }
 }
 
+// AVIS SIGNALÉS
+async function loadSignalements() {
+  const box = document.getElementById('signalements');
+  const { data: sig, error } = await WAQQTI.supabase
+    .from('avis_signalements').select('avis_id, created_at').eq('traite', false)
+    .order('created_at', { ascending: false });
+  if (error) { box.innerHTML = '<p style="color:#B23B3B">' + esc(error.message) + '</p>'; return; }
+  const ids = [...new Set((sig || []).map(x => x.avis_id))];
+  if (!ids.length) { box.innerHTML = '<p style="color:var(--brun-l)">Aucun avis signalé. ✓</p>'; return; }
+  const { data: avis } = await WAQQTI.supabase.from('avis').select('*').in('id', ids);
+  const parId = {}; (avis || []).forEach(a => { parId[a.id] = a; });
+  box.innerHTML = ids.map(id => {
+    const a = parId[id];
+    const nb = sig.filter(x => x.avis_id === id).length;
+    if (!a) return `<div style="padding:10px 0;border-bottom:1px solid #F5E2CC;color:var(--brun-l)">Avis déjà supprimé
+      <button class="btn" style="padding:4px 10px;font-size:12px;margin-left:8px" onclick="traiterSignalement('${id}', false)">Retirer de la liste</button></div>`;
+    return `<div style="padding:12px 0;border-bottom:1px solid #F5E2CC">
+      <b>${esc(nomDe(a.salon_id) || 'Salon')}</b> · <span style="color:#F6A623">${'★'.repeat(a.note || 0)}${'☆'.repeat(5 - (a.note || 0))}</span>
+      · ${esc(a.auteur_nom || 'Client')} · ${new Date(a.created_at).toLocaleDateString('fr')}
+      <span style="color:var(--brun-l);font-size:12px">(${nb} signalement${nb > 1 ? 's' : ''})</span>
+      ${a.commentaire ? `<div style="margin:6px 0">${esc(a.commentaire)}</div>` : ''}
+      ${a.photo_url ? `<a href="${esc(a.photo_url)}" target="_blank" rel="noopener" style="font-size:12px">Voir la photo</a>` : ''}
+      <div style="display:flex;gap:8px;margin-top:8px">
+        <button class="btn" style="padding:6px 12px;font-size:13px" onclick="traiterSignalement('${id}', false)">Garder l'avis</button>
+        <button class="btn" style="padding:6px 12px;font-size:13px;background:#B23B3B" onclick="traiterSignalement('${id}', true)">Supprimer l'avis</button>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+async function traiterSignalement(avisId, supprimer) {
+  if (supprimer && !confirm('Supprimer définitivement cet avis ?')) return;
+  const r1 = await WAQQTI.supabase.from('avis_signalements').update({ traite: true }).eq('avis_id', avisId);
+  if (r1.error) { WAQQTI.toast(r1.error.message, 'error'); return; }
+  if (supprimer) {
+    const r2 = await WAQQTI.supabase.from('avis').delete().eq('id', avisId);
+    if (r2.error) { WAQQTI.toast(r2.error.message, 'error'); return; }
+  }
+  WAQQTI.toast(supprimer ? 'Avis supprimé' : 'Avis conservé');
+  loadSignalements();
+}
+
 window.addEventListener('load', async () => {
   await new Promise(r => setTimeout(r, 300));
   if (!window.WAQQTI) return;
@@ -590,7 +641,8 @@ window.addEventListener('load', async () => {
 
   // 3. Charger la liste des salons
   renderCats();
-  loadSalons();
+  await loadSalons();
+  loadSignalements();
 });
 </script>
 

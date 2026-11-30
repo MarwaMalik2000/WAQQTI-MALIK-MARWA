@@ -20,7 +20,8 @@
 --   • date passée refusée, compte client = celui qui est connecté ;
 --   • un avis exige un RDV réservé AVANT sa date et honoré ;
 --   • les trois anciennes fonctions ne sont plus appelables depuis
---     le site ou l'appli (les fonctions serveur gardent l'accès).
+--     le site ou l'appli (les fonctions serveur gardent l'accès) ;
+--   • le gérant ne peut plus supprimer un avis : il le signale, l'admin tranche.
 --
 --  Ne change rien pour le gérant (RDV source = 'pro') ni pour l'admin.
 --  ⚠️ Ne redéfinit PAS creer_reservation ni creer_avis : triggers à côté.
@@ -133,6 +134,24 @@ revoke execute on function public.alerte_quota_due(uuid) from public, anon, auth
 revoke execute on function public.usage_messages(uuid)  from public, anon, authenticated;
 revoke execute on function public.reserver_siege(uuid, uuid, text, integer, numeric, text, text, timestamptz, text, uuid)
   from public, anon, authenticated;
+
+-- ── 4. Avis : le gérant ne supprime plus, il signale (décision Malik 2026-11-30)
+--  Avant : la policy « avis owner delete » laissait le gérant effacer
+--  n'importe quel avis de son salon, y compris les avis négatifs honnêtes.
+--  Après : le gérant signale (RPC signaler_avis, déjà en place), l'admin
+--  voit les signalements dans admin.html et décide.
+drop policy if exists "avis owner delete" on public.avis;
+
+drop policy if exists "avis admin delete" on public.avis;
+create policy "avis admin delete" on public.avis
+  for delete to authenticated
+  using (exists (select 1 from public.profiles p where p.id = auth.uid() and p.role = 'admin'));
+
+drop policy if exists "signalements admin all" on public.avis_signalements;
+create policy "signalements admin all" on public.avis_signalements
+  for all to authenticated
+  using (exists (select 1 from public.profiles p where p.id = auth.uid() and p.role = 'admin'))
+  with check (exists (select 1 from public.profiles p where p.id = auth.uid() and p.role = 'admin'));
 
 -- ============================================================================
 --  CONTRÔLE : avis déjà laissés sur un RDV réservé APRÈS sa date
