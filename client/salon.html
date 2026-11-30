@@ -967,12 +967,12 @@ async function initSalon() {
     ? `<span title="${salon.nb_avis} avis">⭐ <bdi dir="ltr">${Number(salon.note_moyenne).toFixed(1)}</bdi> (<bdi dir="ltr">${salon.nb_avis}</bdi>)</span>`
     : '';
   meta.innerHTML = `
-    <span>📍 ${salon.adresse || 'Algérie'}</span>
+    <span>📍 ${escHtml(salon.adresse || 'Algérie')}</span>
     ${hStr}
     ${rStr}
   `;
   const av = document.querySelector('.salon-avatar');
-  if (salon.logo_url) { av.innerHTML = '<img src="'+salon.logo_url+'" alt="" style="width:100%;height:100%;object-fit:cover;border-radius:24px">'; }
+  if (salon.logo_url) { av.innerHTML = '<img src="'+escHtml(salon.logo_url)+'" alt="" style="width:100%;height:100%;object-fit:cover;border-radius:24px">'; }
   else { av.textContent = salon.nom.charAt(0).toUpperCase(); }
  
   // Liste d'attente
@@ -1045,7 +1045,7 @@ function renderSalonGallery(photos){
       '<h2 class="card-title" style="margin-bottom:12px" data-i18n="book.galerie">'+T('book.galerie','Le salon en photos')+'</h2>'+
       '<div style="display:flex;gap:12px;overflow-x:auto;padding-bottom:4px;-webkit-overflow-scrolling:touch">'+
         pics.map(function(u,i){
-          return '<img src="'+u+'" alt="" loading="lazy" onclick="openLightbox('+i+')" '+
+          return '<img src="'+escHtml(u)+'" alt="" loading="lazy" onclick="openLightbox('+i+')" '+
             'style="height:150px;min-width:150px;width:auto;border-radius:14px;object-fit:cover;cursor:pointer;flex-shrink:0;border:1px solid #F0E7DA">';
         }).join('')+
       '</div>'+
@@ -1089,6 +1089,8 @@ function closeLightbox(){ const ov=document.getElementById('gal-lightbox'); if(o
 function openReviewPhoto(u){ window.__galPics=[u]; openLightbox(0); }
  
 /* ═══════════ AVIS CLIENTS ═══════════ */
+// Couleur d'un membre : seulement #rgb / #rrggbb (sinon couleur par défaut)
+function couleurSure(c){ return /^#[0-9a-fA-F]{3}([0-9a-fA-F]{3})?$/.test(String(c||'')) ? c : ''; }
 function escHtml(s){ return String(s==null?'':s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];}); }
 function starHtml(n){ n=Math.round(Number(n)||0); var s=''; for(var i=1;i<=5;i++) s+=(i<=n?'★':'☆'); return s; }
  
@@ -1109,7 +1111,7 @@ async function loadAvis(salon){
   listEl.innerHTML=avis.map(function(a){
     const d=new Date(a.created_at);
     const photo=a.photo_url
-      ? '<img alt="Photo de l\'avis client" src="'+a.photo_url+'" loading="lazy" onclick="openReviewPhoto(\''+a.photo_url+'\')" style="margin-top:8px;width:92px;height:92px;border-radius:10px;object-fit:cover;cursor:pointer;border:1px solid #F0E7DA">'
+      ? '<img alt="Photo de l\'avis client" src="'+escHtml(a.photo_url)+'" loading="lazy" onclick="openReviewPhoto(this.src)" style="margin-top:8px;width:92px;height:92px;border-radius:10px;object-fit:cover;cursor:pointer;border:1px solid #F0E7DA">'
       : '';
     const meta=(a.prestation_nom?escHtml(a.prestation_nom)+' · ':'')+'<bdi dir="ltr">'+d.toLocaleDateString('fr')+'</bdi>';
     return '<div style="border-top:1px solid #F0E7DA;padding:14px 0">'+
@@ -1420,9 +1422,9 @@ async function loadEmployes(salonId) {
     card.dataset.emp = emp.id;
     card.dataset.empName = `${emp.prenom || ''} ${emp.nom}`.trim();
     card.innerHTML = `
-      <div class="emp-avatar" style="background:${emp.couleur || colors[idx % colors.length]}">${(emp.prenom || emp.nom).charAt(0).toUpperCase()}</div>
-      <div class="emp-name">${emp.prenom || emp.nom}</div>
-      <div class="emp-role">${emp.specialite || ''}</div>
+      <div class="emp-avatar" style="background:${couleurSure(emp.couleur) || colors[idx % colors.length]}">${escHtml(String(emp.prenom || emp.nom || '?').charAt(0).toUpperCase())}</div>
+      <div class="emp-name">${escHtml(emp.prenom || emp.nom)}</div>
+      <div class="emp-role">${escHtml(emp.specialite || '')}</div>
     `;
     card.addEventListener('click', () => {
       document.querySelectorAll('.employe-card').forEach(c => c.classList.remove('selected'));
