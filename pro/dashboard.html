@@ -11,8 +11,8 @@
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.0/dist/umd/supabase.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
   <!-- i18n.js dans le <head> (obligatoire : jourCourt() utilisé au chargement) -->
-  <script src="../assets/i18n.js?v=20261130"></script>
-  <script src="../assets/config.js?v=20261129" defer></script>
+  <script src="../assets/i18n.js?v=20261130b"></script>
+  <script src="../assets/config.js?v=20261130" defer></script>
   <style>
     :root{
       --or:#F68423; --or-dk:#D26F1A; --or-lt:#F5B865;
@@ -355,7 +355,17 @@ async function onLogin(user){
   var acces = await WAQQTI.verifierAcces(r.data);
   STATE.acces = acces;
   renderTrialPill(acces);
-  if(!acces.actif){ $('killswitch').classList.remove('hidden'); return; }
+  if(!acces.actif){
+    if(acces.raison==='abonnement_expire'){
+      // Texte propre à l'abonnement impayé (on retire data-i18n pour que
+      // le changement de langue ne remette pas le texte « essai terminé »).
+      var h=document.querySelector('#killswitch h2'), m=$('ks-msg');
+      h.removeAttribute('data-i18n'); m.removeAttribute('data-i18n');
+      h.textContent=T('pro.ks_abo_titre','Votre abonnement est arrivé à échéance');
+      m.textContent=T('pro.ks_abo_txt','Votre abonnement est arrivé à échéance le {d}. Pour réactiver votre espace et continuer à recevoir des réservations, contactez-nous pour le renouveler.').replace('{d}',dateFr(acces.echeance));
+    }
+    $('killswitch').classList.remove('hidden'); return;
+  }
  
   switchView('agenda');
   majBadgeAcomptes();
@@ -365,6 +375,8 @@ function majToggleLangue(){
   var tb=document.querySelector('[data-lang-toggle]');
   if(tb) tb.textContent=(document.documentElement.getAttribute('dir')==='rtl')?'Français':'العربية';
 }
+// '2026-12-31' → '31/12/2026'
+function dateFr(iso){ if(!iso) return ''; var p=String(iso).slice(0,10).split('-'); return p[2]+'/'+p[1]+'/'+p[0]; }
 function renderTrialPill(acces){
   var el=$('trial-pill');
   var F=WAQQTI.formule(STATE.salon);
@@ -373,7 +385,8 @@ function renderTrialPill(acces){
     el.innerHTML = T('pro.essai_gratuit','Essai gratuit')+'<br><b>'+ltr(acces.jours_restants+' '+T('pro.jours_restants','jours restants'))+'</b>'+fond;
     el.style.display='block';
   } else if(STATE.salon.formule!=='trial'){
-    el.innerHTML = T('pro.formule','Formule')+'<br><b>'+T('pro.f_'+F.code, F.nom)+'</b>'+fond;
+    var ech=acces.echeance?'<br><span style="font-size:11px">'+T('pro.paye_jusquau','Payé jusqu\'au')+' '+ltr(dateFr(acces.echeance))+'</span>':'';
+    el.innerHTML = T('pro.formule','Formule')+'<br><b>'+T('pro.f_'+F.code, F.nom)+'</b>'+ech+fond;
     el.style.display='block';
   } else { el.style.display='none'; }
 }
@@ -400,7 +413,7 @@ async function viewAgenda(){
       '<span>📍 '+T('pro.geo_txt','Renseignez votre position pour apparaître dans « Autour de moi » de l\'annuaire.')+'</span>'+
       '<button class="btn btn-sm" onclick="switchView(\'parametres\')">'+T('pro.geo_btn','Ajouter ma position')+'</button></div>'
     : '';
-  main.innerHTML = geoBanner + '<div id="quota-banner"></div>' + '<div class="page-head"><h1>'+T('pro.agenda','Agenda')+'</h1>'+
+  main.innerHTML = aboBanner() + geoBanner + '<div id="quota-banner"></div>' + '<div class="page-head"><h1>'+T('pro.agenda','Agenda')+'</h1>'+
     '<div class="toolbar">'+
       '<button class="btn btn-sm" id="tab-jour">'+T('pro.jour','Jour')+'</button>'+
       '<button class="btn btn-ghost btn-sm" id="tab-mois">'+T('pro.mois','Mois')+'</button>'+
@@ -411,6 +424,22 @@ async function viewAgenda(){
   $('tab-mois').addEventListener('click', function(){ var d=new Date(); showMois(d.getFullYear(), d.getMonth()); });
   showJour(today);
   renderQuotaBanner();
+}
+/* ---- Échéance d'abonnement : rappel 5 jours avant, puis retard (3 j de grâce) ---- */
+function aboBanner(){
+  var a=STATE.acces;
+  if(!a || STATE.salon.formule==='trial' || a.jours_restants==null || a.jours_restants>5) return '';
+  var retard=a.jours_restants<0;
+  var blocage=new Date(Date.parse(a.echeance)+(WAQQTI.JOURS_GRACE+1)*86400000).toISOString().slice(0,10);
+  var txt=retard
+    ? T('pro.abo_retard','Votre abonnement a expiré le {d}. Sans renouvellement, votre espace et vos réservations en ligne seront bloqués le {b}.')
+    : (a.jours_restants===0
+        ? T('pro.abo_auj','Votre abonnement se termine aujourd\'hui ({d}). Pensez à le renouveler.')
+        : T('pro.abo_bientot','Votre abonnement se termine le {d}. Pensez à le renouveler.'));
+  txt=txt.replace('{d}',ltr(dateFr(a.echeance))).replace('{b}',ltr(dateFr(blocage)));
+  return '<div class="card" style="background:'+(retard?'#FDECEC':'#FFF6EE')+';border:1px solid '+(retard?'#E0454C':'var(--or-lt)')+';display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">'+
+    '<span>'+(retard?'⚠️ ':'🗓 ')+txt+'</span>'+
+    '<a class="btn btn-sm" href="https://wa.me/213549829949" target="_blank" rel="noopener">'+T('pro.renouveler','Renouveler via WhatsApp')+'</a></div>';
 }
 /* ---- Quota WhatsApp (formule Solo) : bandeau à 80 % puis à 100 % ---- */
 async function chargerUsage(){
@@ -1249,7 +1278,7 @@ async function viewAbonnement(){
   ];
   var etat = s.formule==='trial'
     ? '<span class="pill or">'+T('pro.essai','Essai')+' — '+(acces.jours_restants!=null?ltr(acces.jours_restants+' '+T('pro.j_restants','j restants')):'')+'</span>'
-    : '<span class="pill green">'+T('pro.f_'+F.code, F.nom)+'</span>';
+    : '<span class="pill green">'+T('pro.f_'+F.code, F.nom)+(acces.echeance?' — '+T('pro.paye_jusquau','Payé jusqu\'au')+' '+ltr(dateFr(acces.echeance)):'')+'</span>';
   var fond = s.fondateur
     ? '<div class="muted" style="margin-top:4px">⭐ '+T('pro.fondateur_txt','Salon fondateur : 60 jours d\'essai et tarif garanti.')+'</div>' : '';
 
