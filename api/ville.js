@@ -151,6 +151,13 @@ function pageIntrouvable(res) {
 module.exports = async (req, res) => {
   const wSlug = L.slugify((req.query && req.query.wilaya) || '');
   const cSlug = L.slugify((req.query && req.query.cat) || '');
+  // Ancienne catégorie (avant 2026-11-30) : redirection permanente vers la nouvelle
+  if (wSlug && cSlug && L.ANCIENS_SLUGS[cSlug]) {
+    res.statusCode = 301;
+    res.setHeader('Location', '/salons/' + wSlug + '/' + L.ANCIENS_SLUGS[cSlug]);
+    res.setHeader('Cache-Control', 'public, max-age=86400');
+    return res.end();
+  }
   const catKey = cSlug ? L.CAT_BY_SLUG[cSlug] : null;
   if (!wSlug || (cSlug && !catKey)) return pageIntrouvable(res);
 

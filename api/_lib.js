@@ -22,16 +22,20 @@ const DEFAULT_IMAGE = SITE + '/assets/og-image.png';
    - metier: mot utilisé dans le titre d'une fiche salon
    - type  : type schema.org le plus précis pour Google */
 const CATS = {
-  barber:              { slug: 'barbier',            label: 'Barbiers et coiffeurs hommes', metier: 'Barbier',                type: 'HairSalon' },
-  coiffure_maquillage: { slug: 'coiffure-maquillage', label: 'Coiffure et maquillage',       metier: 'Coiffure & maquillage',  type: 'HairSalon' },
-  onglerie:            { slug: 'onglerie',           label: 'Onglerie',                     metier: 'Onglerie',               type: 'NailSalon' },
-  spa:                 { slug: 'spa',                label: 'Spa et bien-être',             metier: 'Spa & bien-être',        type: 'DaySpa' },
-  soin_visage:         { slug: 'soin-visage',        label: 'Esthétique et soin du visage', metier: 'Institut de beauté',     type: 'BeautySalon' },
-  regard:              { slug: 'beaute-du-regard',   label: 'Beauté du regard',             metier: 'Beauté du regard',       type: 'BeautySalon' },
-  mariage:             { slug: 'mariage',            label: 'Beauté mariage et événements', metier: 'Beauté mariage',         type: 'BeautySalon' },
-  bienetre_h:          { slug: 'bien-etre-homme',    label: 'Bien-être hommes',             metier: 'Bien-être homme',        type: 'DaySpa' },
+  coiffure:    { slug: 'coiffure',         label: 'Coiffure hommes et femmes', metier: 'Coiffure',          type: 'HairSalon' },
+  onglerie:    { slug: 'onglerie',         label: 'Onglerie',                  metier: 'Onglerie',          type: 'NailSalon' },
+  maquillage:  { slug: 'maquillage',       label: 'Maquillage',                metier: 'Maquillage',        type: 'BeautySalon' },
+  regard:      { slug: 'beaute-du-regard', label: 'Beauté du regard',          metier: 'Beauté du regard',  type: 'BeautySalon' },
+  soin_visage: { slug: 'soin-visage',      label: 'Soin du visage',            metier: 'Institut de beauté', type: 'BeautySalon' },
+  spa:         { slug: 'spa-massage',      label: 'Spa et massage',            metier: 'Spa & massage',     type: 'DaySpa' },
+  bienetre:    { slug: 'bien-etre',        label: 'Bien-être',                 metier: 'Bien-être',         type: 'HealthAndBeautyBusiness' },
 };
 const CAT_BY_SLUG = Object.fromEntries(Object.entries(CATS).map(([k, v]) => [v.slug, k]));
+// Anciennes adresses (catégories d'avant le 2026-11-30) : redirigées vers la nouvelle
+const ANCIENS_SLUGS = {
+  'barbier': 'coiffure', 'coiffure-maquillage': 'coiffure', 'mariage': 'maquillage',
+  'spa': 'spa-massage', 'bien-etre-homme': 'bien-etre',
+};
 
 const JOURS_SCHEMA = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
@@ -146,7 +150,7 @@ function envoyer(res, status, type, corps, cache) {
 }
 
 module.exports = {
-  SITE, DEFAULT_IMAGE, CATS, CAT_BY_SLUG, JOURS_SCHEMA,
+  SITE, DEFAULT_IMAGE, CATS, CAT_BY_SLUG, ANCIENS_SLUGS, JOURS_SCHEMA,
   esc, slugify, nomWilaya, slugWilaya, tronque, prixDA, jsonLd,
   sb, accesActif, estDemo, indexable, categorieSalon, imageSalon, envoyer,
 };
