@@ -32,7 +32,13 @@ const CRON_SECRET = Deno.env.get("CRON_SECRET") ?? "";
 const RAPPEL_AVANT_H = 24;
 
 Deno.serve(async (req) => {
-  if (CRON_SECRET && req.headers.get("x-cron-secret") !== CRON_SECRET) {
+  // Refus si le secret n'est pas configuré : sinon n'importe qui pourrait
+  // appeler la fonction et faire partir des messages à nos frais.
+  if (!CRON_SECRET) {
+    console.error("❌ CRON_SECRET manquant : appel refusé (Supabase → Edge Functions → Secrets).");
+    return new Response("server misconfigured", { status: 500 });
+  }
+  if (req.headers.get("x-cron-secret") !== CRON_SECRET) {
     return new Response("unauthorized", { status: 401 });
   }
 

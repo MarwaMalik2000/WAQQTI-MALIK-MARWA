@@ -112,7 +112,13 @@ function mailGerant(titre: string, r: any, quand: string) {
 
 Deno.serve(async (req) => {
   // Vérif du secret partagé (le webhook Supabase doit envoyer x-webhook-secret)
-  if (WEBHOOK_SECRET && req.headers.get("x-webhook-secret") !== WEBHOOK_SECRET) {
+  // Refus si le secret n'est pas configuré : sinon n'importe qui pourrait
+  // appeler la fonction et faire partir des messages à nos frais.
+  if (!WEBHOOK_SECRET) {
+    console.error("❌ WEBHOOK_SECRET manquant : appel refusé (Supabase → Edge Functions → Secrets).");
+    return new Response("server misconfigured", { status: 500 });
+  }
+  if (req.headers.get("x-webhook-secret") !== WEBHOOK_SECRET) {
     return new Response("unauthorized", { status: 401 });
   }
 
