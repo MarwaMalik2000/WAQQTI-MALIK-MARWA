@@ -9,7 +9,7 @@
 --   • 3 jours de grâce : bloqué à partir de abonne_jusqu_au + 4 jours.
 --   • Quand l'admin passe un salon d'Essai à Solo / Salon sans date,
 --     abonne_jusqu_au = aujourd'hui + 1 mois (le 1er mois est payé).
---   • admin_enregistrer_paiement(salon, mois) : prolonge de 1 ou 12 mois
+--   • admin_enregistrer_paiement(salon, mois) : prolonge de 1 ou 3 mois (12 accepté aussi)
 --     à partir de l'échéance (ou d'aujourd'hui si elle est déjà passée).
 --   • Le gérant ne peut pas modifier cette date.
 --   • Un salon bloqué ne reçoit plus de NOUVELLE réservation (trigger sur
@@ -93,8 +93,8 @@ begin
   if not exists (select 1 from public.profiles where id = auth.uid() and role = 'admin') then
     raise exception 'Réservé à l''administrateur';
   end if;
-  if p_mois not in (1, 12) then
-    raise exception 'Durée invalide (1 ou 12 mois)';
+  if p_mois not in (1, 3, 12) then
+    raise exception 'Durée invalide (1, 3 ou 12 mois)';
   end if;
 
   select abonne_jusqu_au into v_fin from public.salons where id = p_salon_id;

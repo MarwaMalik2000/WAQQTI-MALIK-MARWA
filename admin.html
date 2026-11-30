@@ -536,7 +536,7 @@ async function changeFormule(id, current) {
   else { WAQQTI.toast(`Formule changée : ${WAQQTI.formule({ formule: newFormule }).nom}`); loadSalons(); }
 }
 
-// Paiement reçu : prolonge l'abonnement de 1 ou 12 mois (depuis l'échéance,
+// Paiement reçu : prolonge l'abonnement de 1 ou 3 mois (depuis l'échéance,
 // ou depuis aujourd'hui si elle est passée). Débloque un salon bloqué.
 async function enregistrerPaiement(id) {
   const s = salonDe(id);
@@ -545,9 +545,9 @@ async function enregistrerPaiement(id) {
     return;
   }
   const actuelle = s.abonne_jusqu_au ? s.abonne_jusqu_au.split('-').reverse().join('/') : 'non suivie';
-  const choix = prompt(`Paiement reçu pour « ${s.nom} »\nÉchéance actuelle : ${actuelle}\n\n1 = 1 mois\n2 = 1 an (12 mois)`);
+  const choix = prompt(`Paiement reçu pour « ${s.nom} »\nÉchéance actuelle : ${actuelle}\n\n1 = 1 mois\n2 = 3 mois`);
   if (!choix || !['1','2'].includes(choix.trim())) return;
-  const mois = choix.trim() === '2' ? 12 : 1;
+  const mois = choix.trim() === '2' ? 3 : 1;
   const { data, error } = await WAQQTI.supabase.rpc('admin_enregistrer_paiement', { p_salon_id: id, p_mois: mois });
   if (error) { WAQQTI.toast(error.message, 'error'); return; }
   WAQQTI.toast('Payé jusqu\'au ' + String(data).split('-').reverse().join('/') + ' ✓');
