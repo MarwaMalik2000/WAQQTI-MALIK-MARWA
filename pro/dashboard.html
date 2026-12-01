@@ -101,6 +101,11 @@
     .nav-item:hover .ico{transform:scale(1.08)}
     .nav-item.active .ico{background:rgba(255,255,255,.22)}
     .sidebar .spacer{flex:1}
+    /* Aucun élément de la barre latérale ne doit être écrasé quand l'écran est bas :
+       la barre défile au lieu de compresser les boutons du bas. */
+    .sidebar>*{flex-shrink:0}
+    .side-foot{display:flex;flex-direction:column;gap:8px}
+    .side-foot .btn{width:100%;white-space:nowrap;line-height:1.3;text-align:center}
     .trial-pill{background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.12);border-radius:14px;padding:13px;font-size:12px;color:#F0E0CF;margin-bottom:12px;line-height:1.5}
     .trial-pill b{color:var(--or-champ);font-size:14px}
     .main{padding:34px 40px;overflow-y:auto;max-width:1180px}
@@ -135,7 +140,12 @@
     tbody tr:last-child td{border-bottom:none}
     .card:has(table){padding:8px 14px}
     input.inp,select.inp{padding:12px 14px;border:1.5px solid var(--line);border-radius:12px;font-size:14px;font-family:inherit;width:100%;background:#FDFBF9;transition:.2s var(--ease)}
-    input.inp:focus,select.inp:focus{outline:none;border-color:var(--or);background:#fff;box-shadow:0 0 0 4px rgba(246,132,35,.1)}
+    textarea.inp{padding:12px 14px;border:1.5px solid var(--line);border-radius:12px;font-size:14px;font-family:inherit;width:100%;min-height:120px;line-height:1.55;background:#FDFBF9;color:inherit;transition:.2s var(--ease);display:block}
+    select.inp{-webkit-appearance:none;appearance:none;padding-right:40px;color:inherit;cursor:pointer;
+      background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%23B3651B' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+      background-repeat:no-repeat;background-position:right 15px center;background-size:12px 8px}
+    [dir=rtl] select.inp{padding-right:14px;padding-left:40px;background-position:left 15px center}
+    input.inp:focus,select.inp:focus,textarea.inp:focus{outline:none;border-color:var(--or);background:#fff;box-shadow:0 0 0 4px rgba(246,132,35,.1)}
     .field-grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}
     .toolbar{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
     .empty{text-align:center;color:var(--brun-l);padding:40px 20px;font-size:15px}
@@ -163,6 +173,8 @@
       .nav-item .ico{width:22px;height:22px;background:transparent}
       .nav-item.active .ico{background:transparent}
       #btn-logout{flex:0 0 auto}
+      .side-foot{flex-direction:row;flex:0 0 auto}
+      .side-foot .btn{width:auto}
       .main{padding:22px 18px}
       .page-head h1{font-size:30px}
       .field-grid{grid-template-columns:1fr}
@@ -237,8 +249,10 @@
     <div class="nav-item" data-view="abonnement"><span class="ico">💳</span><span data-i18n="pro.abonnement">Abonnement</span></div>
     <div class="spacer"></div>
     <div class="trial-pill" id="trial-pill"></div>
-    <button type="button" data-lang-toggle class="btn btn-ghost btn-sm" style="margin-bottom:8px;font-family:'Tajawal',sans-serif;font-weight:700">العربية</button>
-    <button class="btn btn-ghost btn-sm" id="btn-logout" data-i18n="pro.deconnexion">Se déconnecter</button>
+    <div class="side-foot">
+      <button type="button" data-lang-toggle class="btn btn-ghost btn-sm" style="font-family:'Tajawal',sans-serif;font-weight:700">العربية</button>
+      <button type="button" class="btn btn-ghost btn-sm" id="btn-logout" data-i18n="pro.deconnexion">Se déconnecter</button>
+    </div>
   </aside>
  
   <main class="main" id="main"><div class="empty">Chargement…</div></main>
@@ -974,7 +988,7 @@ function viewParametres(){
     '<h3 style="font-size:20px;margin-bottom:4px">'+T('pro.logo_titre','🖼 Logo du salon')+'</h3>'+
     '<p class="muted" style="margin-bottom:14px">'+T('pro.logo_sub','Affiché sur votre page de réservation et dans l\'annuaire.')+'</p>'+
     '<div style="display:flex;align-items:center;gap:16px;flex-wrap:wrap">'+
-    (s.logo_url?'<img alt="Logo du salon" src="'+esc(s.logo_url)+'" style="width:76px;height:76px;border-radius:16px;object-fit:cover;border:1px solid var(--line)">':'<div style="width:76px;height:76px;border-radius:16px;background:var(--cream2);display:flex;align-items:center;justify-content:center;font-size:30px">🖼</div>')+
+    '<div id="logo-preview" style="flex:0 0 auto">'+(s.logo_url?'<img alt="Logo du salon" src="'+esc(s.logo_url)+'" style="width:76px;height:76px;border-radius:16px;object-fit:cover;border:1px solid var(--line)">':'<div style="width:76px;height:76px;border-radius:16px;background:var(--cream2);display:flex;align-items:center;justify-content:center;font-size:30px">🖼</div>')+'</div>'+
     '<div style="flex:1;min-width:200px">'+
     '<input type="file" id="logo-file" accept="image/*" style="font-size:13px;margin-bottom:8px;width:100%">'+
     '<button class="btn btn-sm" id="logo-save">'+T('pro.logo_upload','Téléverser le logo')+'</button>'+
@@ -1070,6 +1084,17 @@ function viewParametres(){
   $('g-save').addEventListener('click', saveGeo);
   $('h-save').addEventListener('click', saveHoraires);
   $('logo-save').addEventListener('click', uploadLogo);
+  // Dès qu'une image est choisie : aperçu immédiat, ancien message effacé, et envoi automatique.
+  $('logo-file').addEventListener('change', function(){
+    var f=(this.files||[])[0], st=$('logo-status'); st.textContent='';
+    if(!f) return;
+    var pv=$('logo-preview');
+    if(pv && window.URL && URL.createObjectURL){
+      pv.innerHTML='<img alt="Logo du salon" src="'+URL.createObjectURL(f)+'" style="width:76px;height:76px;border-radius:16px;object-fit:cover;border:1px solid var(--line)">';
+    }
+    uploadLogo();
+  });
+  if($('gal-file')) $('gal-file').addEventListener('change', function(){ var st=$('gal-status'); if(st) st.textContent=''; });
   if($('gal-save')) $('gal-save').addEventListener('click', uploadGalerie);
   if($('ferme-save')) $('ferme-save').addEventListener('click', saveFermeture);
   if($('ferme-clear')) $('ferme-clear').addEventListener('click', clearFermeture);
@@ -1104,7 +1129,13 @@ async function activerNotifs(){
     if(perm!=='granted'){ st.style.color='#c0392b'; st.textContent=T('pro.push_refuse','Autorisation refusée. Activez-la dans les réglages du navigateur.'); return; }
     var sub=await reg.pushManager.subscribe({userVisibleOnly:true, applicationServerKey:urlB64ToUint8(VAPID_PUBLIC)});
     var j=sub.toJSON();
-    var r=await sb().from('push_subscriptions').upsert({salon_id:STATE.salon.id, endpoint:j.endpoint, subscription:j},{onConflict:'endpoint'});
+    // RPC sécurisée (vérifie que le salon appartient au gérant connecté et ré-attribue
+    // l'abonnement de cet appareil s'il était lié à un autre compte). Repli sur l'upsert
+    // direct tant que la migration push_subscriptions n'est pas appliquée.
+    var r=await sb().rpc('enregistrer_push_subscription',{p_salon_id:STATE.salon.id, p_endpoint:j.endpoint, p_subscription:j});
+    if(r.error && (r.error.code==='PGRST202' || /enregistrer_push_subscription/.test(r.error.message||''))){
+      r=await sb().from('push_subscriptions').upsert({salon_id:STATE.salon.id, endpoint:j.endpoint, subscription:j},{onConflict:'endpoint'});
+    }
     if(r.error){ st.style.color='#c0392b'; st.textContent='❌ '+r.error.message; return; }
     st.style.color='var(--green)'; st.textContent='✓ '+T('pro.push_ok','Notifications activées sur cet appareil.');
   }catch(e){ st.style.color='#c0392b'; st.textContent='❌ '+String(e); }
@@ -1191,7 +1222,9 @@ async function uploadLogo(){
   var f=($('logo-file').files||[])[0];
   var st=$('logo-status');
   if(!f){ st.style.color='var(--red)'; st.textContent='⚠️ '+T('pro.choisir_image','Choisis une image.'); return; }
-  var btn=$('logo-save'); btn.disabled=true; btn.textContent='…';
+  if(f.type && f.type.indexOf('image/')!==0){ st.style.color='var(--red)'; st.textContent='⚠️ '+T('pro.choisir_image','Choisis une image.'); return; }
+  var btn=$('logo-save'); if(btn.disabled) return; btn.disabled=true; btn.textContent='…';
+  st.style.color='var(--brun-l)'; st.textContent=T('common.chargement','Chargement…');
   var r=await WAQQTI.uploadImage(STATE.salon.id,'logo',f);
   if(!r.ok){ st.style.color='var(--red)'; st.textContent='❌ '+r.error; btn.disabled=false; btn.textContent=T('pro.logo_upload','Téléverser le logo'); return; }
   var up=await sb().from('salons').update({logo_url:r.url}).eq('id',STATE.salon.id).select().single();
