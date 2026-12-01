@@ -270,12 +270,30 @@ function chargerDispos(list){
 }
  
 var ALL_SALONS=[];
+/* Ordre choisi dans l'admin (salons.ordre_annuaire, 1 = en tête).
+   Les salons non classés gardent l'ordre habituel, après les classés.
+   En cas d'erreur (colonne absente…), l'ordre habituel est conservé. */
+async function trierSelonAdmin(list){
+  if(!list.length) return list;
+  try{
+    var r=await sb().from('salons').select('id,ordre_annuaire').not('ordre_annuaire','is',null);
+    if(r.error||!r.data||!r.data.length) return list;
+    var pos={}; r.data.forEach(function(x){ pos[x.id]=x.ordre_annuaire; });
+    return list.map(function(s,i){ return {s:s,i:i}; }).sort(function(a,b){
+      var pa=pos[a.s.id], pb=pos[b.s.id];
+      var ca=pa!=null, cb=pb!=null;
+      if(ca&&cb) return (pa-pb)||(a.i-b.i);
+      if(ca!==cb) return ca?-1:1;
+      return a.i-b.i;
+    }).map(function(x){ return x.s; });
+  }catch(e){ return list; }
+}
 async function chargerTous(search){
   var box=document.getElementById('results');
   box.innerHTML='<div class="empty">Recherche…</div>';
   var r=await sb().rpc('annuaire_salons',{ p_search: search||null });
   if(r.error){ box.innerHTML='<div class="empty">Erreur : '+esc(r.error.message)+'</div>'; return; }
-  ALL_SALONS=r.data||[];
+  ALL_SALONS=await trierSelonAdmin(r.data||[]);
   peuplerWilayas();
   appliquerFiltres();
 }
