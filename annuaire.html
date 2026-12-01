@@ -85,7 +85,7 @@
     .salon .note{font-size:14px;margin-bottom:8px}
     .salon .note .muted,.muted{color:#B79B82;font-weight:400}
     .pill{display:inline-block;padding:3px 10px;border-radius:50px;font-size:11px;font-weight:600;background:#FFE5D0;color:var(--or-dk);margin-bottom:12px;text-transform:capitalize}
-    .pill.gamme{background:#E8F0E4;color:#2D9E5F;margin-left:6px;letter-spacing:1px}
+    .pill.gamme{background:#E8F0E4;color:#2D9E5F;letter-spacing:1px}
     .salon .dispo{margin:0 0 12px}
     .salon .dispo-t{font-size:12px;font-weight:600;color:var(--brun);margin-bottom:6px}
     .salon .dispo-day{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:5px}
@@ -204,7 +204,6 @@ function render(list){
       '<div class="av"'+(s.logo_url?' style="padding:0;overflow:hidden"':'')+'>'+
         (s.logo_url?'<img src="'+esc(s.logo_url)+'" alt="" style="width:100%;height:100%;object-fit:cover">':esc((s.nom||'?').charAt(0).toUpperCase()))+
       '</div>'+
-      '<span class="pill">'+esc(s.formule)+'</span>'+
       (s.prix_moyen!=null?'<span class="pill gamme" title="'+esc(Number(s.prix_moyen).toLocaleString('fr'))+' DA">'+gammeSym(s.prix_moyen)+'</span>':'')+
       '<h3>'+esc(s.nom)+'</h3>'+
       note+
