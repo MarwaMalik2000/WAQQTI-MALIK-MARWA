@@ -694,17 +694,33 @@ window.addEventListener('load', async () => {
   await new Promise(r => setTimeout(r, 300));
   if (!window.WAQQTI) return;
 
-  // 1. Vérifie si tu es déjà connecté
+  // 1. Session déjà ouverte dans ce navigateur ? On vérifie qu'elle est ADMIN
+  //    (une session client ou gérant restée ouverte ne doit pas suffire).
+  const estAdmin = async () => {
+    const { data, error } = await WAQQTI.supabase.rpc('est_privilegie');
+    return !error && data === true;
+  };
   const { data: { session } } = await WAQQTI.supabase.auth.getSession();
+  if (session && !(await estAdmin())) {
+    await WAQQTI.supabase.auth.signOut();
+    alert("Ce navigateur était connecté avec un compte qui n'est pas administrateur (" +
+          (session.user && session.user.email || '?') + "). Connecte-toi avec ton compte admin.");
+  }
 
-  if (!session) {
-    // 2. Sinon, on te demande tes identifiants
+  // 2. Pas (ou plus) de session : on demande les identifiants admin
+  const { data: { session: s2 } } = await WAQQTI.supabase.auth.getSession();
+  if (!s2) {
     const email = prompt("Email Administrateur :");
     const password = prompt("Mot de passe :");
+    if (!email || !password) return;
     const { error } = await WAQQTI.supabase.auth.signInWithPassword({ email: email, password: password });
-
     if (error) {
       alert("Erreur de connexion : " + error.message);
+      return;
+    }
+    if (!(await estAdmin())) {
+      await WAQQTI.supabase.auth.signOut();
+      alert("Ce compte n'est pas administrateur.");
       return;
     }
   }
