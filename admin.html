@@ -214,6 +214,17 @@
       </div>
     </div>
 
+    <!-- ORDRE DANS L'ANNUAIRE -->
+    <div class="card">
+      <h2>🔢 Ordre dans l'annuaire</h2>
+      <p style="font-size:13px;color:var(--brun-l);margin-bottom:12px">Les salons s'affichent dans cet ordre sur l'annuaire du site et dans l'appli. Les salons « non classés » viennent après, dans l'ordre habituel. « Autour de moi » reste trié par distance.</p>
+      <div id="ordre-list"><div style="text-align:center; padding:20px; color:var(--brun-l)">Chargement...</div></div>
+      <div style="display:flex; gap:10px; margin-top:12px; flex-wrap:wrap">
+        <button type="button" class="btn" id="ordre-save" onclick="enregistrerOrdre()" disabled>Enregistrer l'ordre</button>
+        <button type="button" class="icon-btn" onclick="annulerOrdre()">Annuler les changements</button>
+      </div>
+    </div>
+
     <!-- AVIS SIGNALÉS -->
     <div class="card">
       <h2>🚩 Avis signalés</h2>
@@ -363,6 +374,66 @@ async function loadSalons() {
   document.getElementById('stat-paid').textContent = allSalons.filter(s => s.formule !== 'trial').length;
 
   renderSalons(allSalons);
+  annulerOrdre();
+}
+
+// ── ORDRE DANS L'ANNUAIRE ──
+// ordreIds = salons classés (dans l'ordre), les autres sont « non classés ».
+let ordreIds = [];
+function annulerOrdre() {
+  ordreIds = allSalons
+    .filter(s => s.ordre_annuaire != null)
+    .sort((a, b) => a.ordre_annuaire - b.ordre_annuaire)
+    .map(s => s.id);
+  renderOrdre(false);
+}
+function renderOrdre(modifie) {
+  const box = document.getElementById('ordre-list');
+  if (!box) return;
+  document.getElementById('ordre-save').disabled = !modifie;
+  const nonClasses = allSalons
+    .filter(s => !ordreIds.includes(s.id))
+    .sort((a, b) => (a.nom || '').localeCompare(b.nom || '', 'fr'));
+  const ligne = (s, i) => {
+    const classe = i != null;
+    const inactif = s.actif === false ? ' <span style="color:#C0272E">(inactif)</span>' : '';
+    const btns = classe
+      ? `<button class="icon-btn" title="Monter" onclick="bougerOrdre('${s.id}',-1)" ${i === 0 ? 'disabled' : ''}>↑</button>
+         <button class="icon-btn" title="Descendre" onclick="bougerOrdre('${s.id}',1)" ${i === ordreIds.length - 1 ? 'disabled' : ''}>↓</button>
+         <button class="icon-btn" title="Mettre en tête" onclick="bougerOrdre('${s.id}','tete')" ${i === 0 ? 'disabled' : ''}>⤒</button>
+         <button class="icon-btn" title="Retirer du classement" onclick="declasser('${s.id}')">✕</button>`
+      : `<button class="icon-btn" onclick="classer('${s.id}')">＋ Classer</button>`;
+    return `<div class="salon-item" style="padding:10px 14px">
+        <div style="width:28px;font-weight:700;color:var(--or-dk)">${classe ? i + 1 : '—'}</div>
+        <div class="salon-item-info"><div class="salon-name">${esc(s.nom)}${inactif}</div>
+          <div class="salon-meta">${esc(s.wilaya || '—')}</div></div>
+        <div class="salon-actions">${btns}</div>
+      </div>`;
+  };
+  const classes = ordreIds.map(id => salonDe(id)).filter(s => s.id);
+  box.innerHTML =
+    (classes.length ? classes.map((s, i) => ligne(s, i)).join('')
+                    : '<div style="padding:10px 0;color:var(--brun-l);font-size:13px">Aucun salon classé : l\'ordre habituel s\'applique.</div>') +
+    (nonClasses.length ? '<div style="margin:14px 0 8px;font-size:12px;font-weight:700;color:var(--brun-l);text-transform:uppercase">Non classés</div>' +
+      nonClasses.map(s => ligne(s, null)).join('') : '');
+}
+function bougerOrdre(id, sens) {
+  const i = ordreIds.indexOf(id);
+  if (i < 0) return;
+  ordreIds.splice(i, 1);
+  const j = sens === 'tete' ? 0 : Math.max(0, Math.min(ordreIds.length, i + sens));
+  ordreIds.splice(j, 0, id);
+  renderOrdre(true);
+}
+function classer(id) { if (!ordreIds.includes(id)) ordreIds.push(id); renderOrdre(true); }
+function declasser(id) { ordreIds = ordreIds.filter(x => x !== id); renderOrdre(true); }
+async function enregistrerOrdre() {
+  const btn = document.getElementById('ordre-save');
+  btn.disabled = true;
+  const { error } = await WAQQTI.supabase.rpc('admin_ordonner_annuaire', { p_ids: ordreIds });
+  if (error) { WAQQTI.toast(error.message, 'error'); btn.disabled = false; return; }
+  WAQQTI.toast('Ordre de l\'annuaire enregistré ✓');
+  loadSalons();
 }
 
 // Échappement HTML : le nom, la ville et le slug sont modifiables par le gérant
