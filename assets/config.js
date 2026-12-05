@@ -44,11 +44,13 @@
 
   // Normalise un numéro algérien pour stockage (LTR, sans espaces).
   // Accepte 0770123456, +213770123456, 0770 12 34 56 → renvoie +213770123456
+  // Numéro étranger : +33… ou 0033… → +33… (jamais préfixé par +213)
   function formatPhone(raw) {
     if (!raw) return null;
     var d = String(raw).replace(/[^\d+]/g, '');
     if (d.indexOf('+213') === 0) return d;
     if (d.indexOf('00213') === 0) return '+' + d.slice(2);
+    if (d.indexOf('00') === 0) return '+' + d.slice(2);        // autre pays : 0033… → +33…
     if (d.indexOf('0') === 0) return '+213' + d.slice(1);
     if (/^[567]\d{8}$/.test(d)) return '+213' + d; // sans le 0 initial
     return d;
