@@ -10,7 +10,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Amiri:wght@700&family=Tajawal:wght@400;500;700&display=swap" rel="stylesheet"/>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.0/dist/umd/supabase.js"></script>
   <!-- Moteur de traduction FR / AR (dans le <head>) -->
-  <script src="/assets/i18n.js?v=20261130d"></script>
+  <script src="/assets/i18n.js?v=20261205f"></script>
   <script src="/assets/config.js?v=20261130" defer></script>
   <style>
     :root {
@@ -464,6 +464,22 @@
       .prest-item,.date-card,.slot-btn,.employe-card{ border-color:var(--brun-l) }
       .form-row input,.form-row textarea{ border-color:var(--brun-l) }
     }
+    /* ── FORMATIONS (sessions) ── */
+    .fo-item{display:flex;gap:14px;align-items:center;padding:14px;border:1.5px solid var(--cream2);border-radius:var(--r-md);margin-bottom:12px;cursor:pointer;background:#fff;transition:border-color .2s var(--ease),transform .2s var(--ease),box-shadow .2s var(--ease)}
+    .fo-item:hover{border-color:var(--or);transform:translateY(-1px);box-shadow:var(--sh)}
+    .fo-thumb{width:64px;height:64px;border-radius:14px;object-fit:cover;flex-shrink:0;background:var(--cream);display:flex;align-items:center;justify-content:center;font-size:26px}
+    .fo-meta{font-size:13px;color:var(--brun-l);margin-top:3px;line-height:1.45}
+    .fo-badge{display:inline-block;padding:3px 10px;border-radius:50px;font-size:11px;font-weight:700;margin-top:6px}
+    .fo-badge.ok{background:#E6F7EE;color:#1A7A4A}.fo-badge.peu{background:#FFE7D2;color:var(--or-dk)}.fo-badge.plein{background:#F1ECE6;color:var(--brun-l)}
+    .fo-prix{font-weight:700;color:var(--brun);white-space:nowrap;margin-inline-start:auto;text-align:end}
+    #fo-modal{position:fixed;inset:0;z-index:9000;background:rgba(61,31,0,.55);display:none;align-items:flex-end;justify-content:center;padding:0}
+    #fo-modal.open{display:flex}
+    #fo-sheet{background:#fff;width:100%;max-width:560px;max-height:92vh;overflow-y:auto;border-radius:24px 24px 0 0;padding:24px 22px 28px;animation:foUp .35s var(--ease-out)}
+    @media(min-width:640px){#fo-modal{align-items:center;padding:20px}#fo-sheet{border-radius:24px}}
+    @keyframes foUp{from{transform:translateY(40px);opacity:0}to{transform:none;opacity:1}}
+    #fo-sheet input,#fo-sheet textarea{width:100%;padding:12px 14px;border:1.5px solid var(--cream2);border-radius:12px;font-size:15px;font-family:inherit;margin-top:6px}
+    #fo-sheet label{font-size:13px;font-weight:600;display:block;margin-top:12px}
+    @media (prefers-reduced-motion: reduce){#fo-sheet{animation:none}.fo-item{transition:none}}
   </style>
   <!-- WQ-SEO-INJECT : SEO social, icônes, consentement, anti-spam (ajout auto) -->
   <meta name="robots" content="noindex"/>
@@ -609,6 +625,8 @@
         <div class="prest-price">2 200 DA</div>
       </div>
     </div>
+    <!-- Formations (salons avec la catégorie « formations ») -->
+    <div id="formations-section"></div>
   </div>
  
   <!-- ═══════════ ÉTAPE 2 : DATE + EMPLOYÉ + HEURE ═══════════ -->
@@ -1025,6 +1043,9 @@ async function initSalon() {
  
   // Charger prestations
   await loadPrestations(salon.id);
+
+  // Formations (sessions) : uniquement si le salon a la catégorie « formations »
+  loadFormations(salon);
  
   // Charger employés : toutes les formules (Solo = 2 agendas, Salon = illimité).
   // loadEmployes masque la section s'il n'y a aucun membre actif.
@@ -1378,6 +1399,187 @@ function acompteInfoHTML() {
 }
  
 // Un compte n'est exigé QUE si la prestation demande un acompte
+// ─── FORMATIONS (sessions à dates fixes) ───
+// Visible seulement si le salon a la catégorie « formations ».
+var FO = { list: [], courante: null, inscription: null };
+function foJour(ymd){ return new Date(ymd+'T12:00:00Z').toLocaleDateString((window.WQ&&WQ.getLang&&WQ.getLang()==='ar')?'ar-DZ':'fr-FR',{weekday:'short',day:'numeric',month:'long',timeZone:'UTC'}); }
+function foH(h){ return String(h||'').slice(0,5).replace(':','h'); }
+function foDatesTxt(s){
+  var d = s.nb_jours>1 ? T('fo.du','du')+' '+foJour(s.date_debut)+' '+T('fo.au','au')+' '+foJour(s.date_fin) : foJour(s.date_debut);
+  return d+' · <bdi dir="ltr">'+foH(s.heure_debut)+'–'+foH(s.heure_fin)+'</bdi>';
+}
+function foPrix(n){ return '<bdi dir="ltr">'+Number(n||0).toLocaleString('fr').replace(/ | /g,' ')+' DA</bdi>'; }
+function foBadge(s){
+  if(s.places_restantes<=0) return '<span class="fo-badge plein">'+T('fo.complet','Complet')+'</span>';
+  var t=s.places_restantes===1?T('fo.une_place','1 place restante'):T('fo.n_places','{n} places restantes').replace('{n}',s.places_restantes);
+  return '<span class="fo-badge '+(s.places_restantes<=3?'peu':'ok')+'">'+t+'</span>';
+}
+async function loadFormations(salon){
+  var host=document.getElementById('formations-section'); if(!host) return;
+  if((salon.categories||[]).indexOf('formations')<0){ host.innerHTML=''; return; }
+  var r=await WAQQTI.supabase.rpc('formations_salon',{p_salon_id:salon.id});
+  FO.list=(r && r.data)||[];
+  if(!FO.list.length){ host.innerHTML=''; return; }
+  host.innerHTML='<div class="card"><h2 class="card-title">🎓 '+T('fo.titre','Formations')+'</h2>'+
+    '<p class="card-sub">'+T('fo.sub_public','Des sessions à dates fixes : réservez votre place.')+'</p>'+
+    FO.list.map(function(s,i){
+      return '<div class="fo-item" role="button" tabindex="0" onclick="ouvrirFormation('+i+')" onkeydown="if(event.key===\'Enter\')ouvrirFormation('+i+')">'+
+        (s.photo_url?'<img class="fo-thumb" alt="" src="'+escHtml(s.photo_url)+'">':'<div class="fo-thumb">🎓</div>')+
+        '<div style="min-width:0"><div class="prest-name">'+escHtml(s.titre)+'</div>'+
+        '<div class="fo-meta">'+foDatesTxt(s)+'<br>'+(s.nb_jours>1?s.nb_jours+' '+T('fo.jours','jours'):'1 '+T('fo.jour','jour'))+(s.formatrice?' · '+escHtml(s.formatrice):'')+'</div>'+
+        foBadge(s)+'</div>'+
+        '<div class="fo-prix">'+foPrix(s.prix)+'</div></div>';
+    }).join('')+'</div>';
+}
+function foModal(html){
+  var m=document.getElementById('fo-modal');
+  if(!m){
+    m=document.createElement('div'); m.id='fo-modal';
+    m.innerHTML='<div id="fo-sheet" role="dialog" aria-modal="true"></div>';
+    m.addEventListener('click',function(e){ if(e.target===m) fermerFormation(); });
+    document.addEventListener('keydown',function(e){ if(e.key==='Escape') fermerFormation(); });
+    document.body.appendChild(m);
+  }
+  document.getElementById('fo-sheet').innerHTML=
+    '<button type="button" onclick="fermerFormation()" aria-label="Fermer" style="float:right;border:none;background:var(--cream);width:34px;height:34px;border-radius:50%;cursor:pointer;font-size:16px">✕</button>'+html;
+  m.classList.add('open'); document.body.style.overflow='hidden';
+}
+function fermerFormation(){
+  var m=document.getElementById('fo-modal'); if(m) m.classList.remove('open');
+  document.body.style.overflow='';
+}
+async function ouvrirFormation(i){
+  var s=FO.list[i]; FO.courante=s; FO.inscription=null;
+  var uid=await getUid();
+  var plein=s.places_restantes<=0;
+  var ac=Number(s.acompte)>0;
+  var html=(s.photo_url?'<img alt="" src="'+escHtml(s.photo_url)+'" style="width:100%;max-height:220px;object-fit:cover;border-radius:16px;margin:8px 0 14px">':'')+
+    '<h2 class="card-title" style="margin-top:4px">'+escHtml(s.titre)+'</h2>'+
+    '<div class="fo-meta" style="font-size:14px">📅 '+foDatesTxt(s)+'<br>⏳ '+(s.nb_jours>1?s.nb_jours+' '+T('fo.jours','jours'):'1 '+T('fo.jour','jour'))+
+      (s.formatrice?' · 👩‍🏫 '+escHtml(s.formatrice):'')+
+      (reservation.salon&&reservation.salon.adresse?'<br>📍 '+escHtml(reservation.salon.adresse):'')+'</div>'+
+    '<div style="display:flex;justify-content:space-between;align-items:center;margin:14px 0;padding:12px 14px;background:var(--cream);border-radius:14px">'+
+      '<div><b style="font-size:18px">'+foPrix(s.prix)+'</b>'+(ac?'<div class="fo-meta">'+T('fo.acompte_resa','Acompte à la réservation :')+' <b>'+foPrix(s.acompte)+'</b></div>':'')+'</div>'+foBadge(s)+'</div>'+
+    (s.description?'<p style="font-size:14px;line-height:1.6;white-space:pre-line;margin-bottom:10px">'+escHtml(s.description)+'</p>':'')+
+    (s.programme?'<div style="font-weight:700;margin-top:6px">'+T('fo.programme','Programme')+'</div><p style="font-size:14px;line-height:1.6;white-space:pre-line;color:var(--brun-l)">'+escHtml(s.programme)+'</p>':'');
+  if(plein){
+    html+='<div style="margin-top:16px;padding-top:14px;border-top:1px solid var(--cream2)"><b>'+T('fo.complet_titre','Cette session est complète.')+'</b>'+
+      '<p class="fo-meta">'+T('fo.complet_sub','Laissez vos coordonnées : le salon vous prévient si une place se libère ou pour la prochaine session.')+'</p>'+
+      '<label>'+T('book.nom_label','Nom complet *')+'<input id="fo-att-nom" autocomplete="name"></label>'+
+      '<label>'+T('book.liste_email','E-mail')+' *<input id="fo-att-email" type="email" dir="ltr" autocomplete="email"></label>'+
+      '<label>'+T('book.liste_tel','Téléphone (optionnel)')+'<input id="fo-att-tel" type="tel" dir="ltr" autocomplete="tel"></label>'+
+      '<button type="button" class="btn-next" style="width:100%;justify-content:center;margin-top:16px" onclick="foListeAttente()">🔔 '+T('fo.me_prevenir','Me prévenir')+'</button>'+
+      '<div id="fo-status" style="font-size:13px;margin-top:10px"></div></div>';
+  } else {
+    html+='<div style="margin-top:16px;padding-top:14px;border-top:1px solid var(--cream2)">'+
+      '<b>'+T('fo.reserver_titre','Réserver ma place')+'</b>'+
+      (ac&&!uid?'<div style="margin-top:10px;padding:12px 14px;border:1.5px solid var(--or);background:#FFF6EE;border-radius:14px;font-size:13px">👤 '+
+        T('fo.login_requis','Un compte est nécessaire pour réserver avec un acompte.')+' <a href="/auth" target="_blank" rel="noopener" style="color:var(--or-dk);font-weight:700">'+T('book.avis_login_cta','Se connecter')+'</a></div>':'')+
+      '<label>'+T('book.nom_label','Nom complet *')+'<input id="fo-nom" autocomplete="name"></label>'+
+      '<label>'+T('fo.tel','Téléphone (WhatsApp) *')+'<input id="fo-tel" type="tel" dir="ltr" autocomplete="tel" placeholder="0770 12 34 56"></label>'+
+      '<label>'+T('fo.email','E-mail (optionnel)')+'<input id="fo-email" type="email" dir="ltr" autocomplete="email"></label>'+
+      '<label>'+T('fo.note','Une question, votre niveau ? (optionnel)')+'<textarea id="fo-note" rows="2" maxlength="500"></textarea></label>'+
+      '<button type="button" id="fo-go" class="btn-next" style="width:100%;justify-content:center;margin-top:16px" onclick="foInscrire()">'+T('fo.reserver_cta','Réserver ma place')+(ac?' · '+T('fo.acompte','acompte')+' '+foPrix(s.acompte):'')+'</button>'+
+      '<div id="fo-status" style="font-size:13px;margin-top:10px"></div></div>';
+  }
+  foModal(html);
+  // Pré-remplissage pour une cliente connectée
+  if(uid && !plein){
+    try{ await prefillFoCoordonnees(); }catch(e){}
+  }
+}
+async function prefillFoCoordonnees(){
+  var s=await WAQQTI.supabase.auth.getSession();
+  var u=(s&&s.data&&s.data.session)?s.data.session.user:null; if(!u) return;
+  var r=await WAQQTI.supabase.from('profiles').select('nom,prenom,email,telephone').eq('id',u.id).maybeSingle();
+  var p=(r&&r.data)||{}, meta=u.user_metadata||{};
+  var nom=[p.prenom||meta.prenom,p.nom||meta.nom].filter(Boolean).join(' ')||meta.full_name||meta.name||'';
+  var f;
+  if((f=document.getElementById('fo-nom')) && !f.value) f.value=nom;
+  if((f=document.getElementById('fo-email')) && !f.value) f.value=p.email||u.email||'';
+  if((f=document.getElementById('fo-tel')) && !f.value && p.telephone) f.value=p.telephone;
+}
+async function foInscrire(){
+  var s=FO.courante, st=document.getElementById('fo-status'), btn=document.getElementById('fo-go');
+  var nom=(document.getElementById('fo-nom').value||'').trim();
+  var tel=(document.getElementById('fo-tel').value||'').trim();
+  var email=(document.getElementById('fo-email').value||'').trim();
+  var note=(document.getElementById('fo-note').value||'').trim();
+  st.style.color='var(--red)';
+  if(!nom){ st.textContent=T('book.liste_nom_requis','Votre nom est requis.'); return; }
+  if(tel.replace(/[^\d]/g,'').length<9){ st.textContent=T('fo.tel_requis','Votre numéro de téléphone est requis.'); return; }
+  if(Number(s.acompte)>0 && !(await getUid())){ st.textContent=T('fo.login_requis','Un compte est nécessaire pour réserver avec un acompte.'); return; }
+  btn.disabled=true; btn.textContent=T('book.enregistrement','⏳ Enregistrement...');
+  var r=await WAQQTI.supabase.rpc('inscrire_formation',{
+    p_session_id:s.id, p_client_nom:nom, p_client_tel:WAQQTI.formatPhone(tel), p_email:email||null, p_notes:note||null });
+  if(r.error){
+    btn.disabled=false; btn.textContent=T('fo.reserver_cta','Réserver ma place');
+    st.textContent='❌ '+r.error.message;
+    if(/Complet/i.test(r.error.message)) loadFormations(reservation.salon);
+    return;
+  }
+  FO.inscription=r.data;
+  loadFormations(reservation.salon); // places restantes à jour
+  foConfirmation();
+}
+function foConfirmation(){
+  var s=FO.courante, i=FO.inscription;
+  var ac=i.acompte_statut==='en_attente';
+  var sal=reservation.salon||{};
+  var rib=window.WAQQTI?WAQQTI.ribLisible(sal):null;
+  var html='<div style="text-align:center;margin:10px 0 6px;font-size:44px">'+(ac?'⏳':'🎉')+'</div>'+
+    '<h2 class="card-title" style="text-align:center">'+(ac?T('fo.place_reservee','Place réservée, en attente d\'acompte'):T('fo.place_confirmee','Votre place est confirmée !'))+'</h2>'+
+    '<p class="fo-meta" style="text-align:center;font-size:14px"><b>'+escHtml(s.titre)+'</b><br>'+foDatesTxt(s)+'</p>';
+  if(ac){
+    html+='<div style="margin-top:14px;padding:14px;border:1.5px solid var(--or);background:rgba(246,132,35,.06);border-radius:14px">'+
+      '<b>💳 '+T('book.acompte_regler','Acompte à régler :')+' '+foPrix(i.acompte_montant)+'</b>'+
+      (rib?'<div style="margin-top:8px;font-size:14px"><b>'+T('book.payer_via','Payer via :')+'</b> <span dir="ltr">'+escHtml(rib)+'</span></div>':'')+
+      (sal.rib_titulaire?'<div style="font-size:14px"><b>'+T('book.titulaire','Titulaire :')+'</b> '+escHtml(sal.rib_titulaire)+'</div>':'')+
+      (i.acompte_deadline?'<div class="fo-meta">'+T('fo.avant','À envoyer avant le')+' <bdi dir="ltr">'+new Date(i.acompte_deadline).toLocaleString('fr-FR',{timeZone:'Africa/Algiers',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})+'</bdi>. '+T('fo.liberee','Sans reçu, la place est libérée.')+'</div>':'')+
+      '<p class="fo-meta" style="margin:10px 0 6px">'+T('book.apres_versement','Après le versement, ajoutez une photo/capture du reçu :')+'</p>'+
+      '<input type="file" id="fo-justif" accept="image/*" style="width:100%;font-size:13px;margin-bottom:10px">'+
+      '<button type="button" class="btn-next" id="fo-justif-send" style="width:100%;justify-content:center" onclick="foEnvoyerRecu()">'+T('book.envoyer_recu','📤 Envoyer le reçu')+'</button>'+
+      '<div id="fo-status" style="font-size:13px;margin-top:10px;text-align:center"></div></div>';
+  } else {
+    html+='<p class="fo-meta" style="text-align:center;margin-top:10px">'+T('fo.msg_whatsapp','Vous recevez la confirmation par WhatsApp, puis un rappel la veille du premier jour.')+'</p>';
+  }
+  html+='<button type="button" class="btn-next" style="width:100%;justify-content:center;margin-top:16px;background:var(--cream);color:var(--brun);box-shadow:none" onclick="fermerFormation()">'+T('fo.fermer','Fermer')+'</button>';
+  foModal(html);
+}
+async function foEnvoyerRecu(){
+  var i=FO.inscription, st=document.getElementById('fo-status'), btn=document.getElementById('fo-justif-send');
+  var f=(document.getElementById('fo-justif').files||[])[0];
+  if(!f){ st.style.color='var(--red)'; st.textContent=T('book.choisir_image','⚠️ Choisissez d\'abord une image.'); return; }
+  btn.disabled=true; btn.textContent=T('book.envoi','⏳ Envoi...');
+  try{
+    var ext=(f.name.split('.').pop()||'jpg').toLowerCase();
+    var chemin=i.salon_id+'/'+i.id+'.'+ext;
+    var up=await WAQQTI.supabase.storage.from('justificatifs').upload(chemin,f,{upsert:true,contentType:f.type||'image/jpeg'});
+    if(up.error) throw up.error;
+    var rr=await WAQQTI.supabase.rpc('attacher_justificatif_formation',{p_inscription_id:i.id,p_chemin:chemin});
+    if(rr.error) throw rr.error;
+    st.style.color='var(--green)'; st.textContent=T('fo.recu_ok','✅ Reçu envoyé ! Le salon confirme votre place après vérification.');
+    btn.textContent=T('book.recu_envoye','✓ Reçu envoyé');
+  }catch(e){
+    st.style.color='var(--red)'; st.textContent='❌ '+((e&&e.message)||e);
+    btn.disabled=false; btn.textContent=T('book.reessayer','📤 Réessayer');
+  }
+}
+async function foListeAttente(){
+  var s=FO.courante, st=document.getElementById('fo-status');
+  var nom=(document.getElementById('fo-att-nom').value||'').trim();
+  var email=(document.getElementById('fo-att-email').value||'').trim();
+  var tel=(document.getElementById('fo-att-tel').value||'').trim();
+  st.style.color='var(--red)';
+  if(!nom){ st.textContent=T('book.liste_nom_requis','Votre nom est requis.'); return; }
+  if(!email){ st.textContent=T('book.liste_email_requis','Votre e-mail est requis pour être prévenu(e).'); return; }
+  var r=await WAQQTI.supabase.rpc('ajouter_liste_attente',{
+    p_salon_id:reservation.salonId, p_nom:nom, p_telephone:tel||null, p_email:email,
+    p_prestation_id:null, p_prestation_nom:'Formation : '+s.titre, p_jour:s.date_debut, p_heure:null });
+  if(r.error){ st.textContent='❌ '+r.error.message; return; }
+  st.style.color='var(--green)'; st.textContent='✓ '+T('book.liste_ok','Vous êtes sur la liste ! Le salon vous préviendra.');
+}
+
 async function getUid(){
   var s=await WAQQTI.supabase.auth.getSession();
   return (s && s.data && s.data.session) ? s.data.session.user.id : null;
@@ -1404,6 +1606,7 @@ async function loadEmployes(salonId) {
     .eq('actif', true)
     .order('ordre', { ascending: true });
  
+  reservation.nbEmployes = (employes || []).length;
   const grid = document.querySelector('.employes-grid');
   if (!grid) return;
   // Aucun membre actif : pas de choix d'employé à proposer
@@ -1566,11 +1769,20 @@ async function generateSlots() {
   const isSlotTaken = (slot) => {
     const slotStart = new Date(`${reservation.date}T${slot}:00`);
     const slotEnd = new Date(slotStart.getTime() + reservation.duree * 60000);
-    return (existingRdvs || []).some(r => {
+    const overlaps = (existingRdvs || []).filter(r => {
       const rStart = new Date(r.date_rdv);
       const rEnd = new Date(rStart.getTime() + r.duree_minutes * 60000);
       return slotStart < rEnd && slotEnd > rStart;
-    });
+    }).length;
+    // Membre précis : la liste est déjà filtrée → un chevauchement = occupé.
+    if (reservation.employeId) return overlaps > 0;
+    // « Peu importe » : plein seulement quand tous les membres/sièges sont pris
+    // (même règle que l'appli ; une formatrice en formation compte comme prise).
+    // Le serveur (creer_reservation) plafonne au nombre de sièges : on ne
+    // propose jamais un créneau qu'il refuserait.
+    const sieges = (reservation.salon && reservation.salon.nb_sieges) || 1;
+    const capacite = Math.max(1, reservation.nbEmployes ? Math.min(reservation.nbEmployes, sieges) : sieges);
+    return overlaps >= capacite;
   };
  
   morning.innerHTML = '';
