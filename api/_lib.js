@@ -29,6 +29,7 @@ const CATS = {
   soin_visage: { slug: 'soin-visage',      label: 'Soin du visage',            metier: 'Institut de beauté', type: 'BeautySalon' },
   spa:         { slug: 'spa-massage',      label: 'Spa et massage',            metier: 'Spa & massage',     type: 'DaySpa' },
   bienetre:    { slug: 'bien-etre',        label: 'Bien-être',                 metier: 'Bien-être',         type: 'HealthAndBeautyBusiness' },
+  formations:  { slug: 'formations',       label: 'Formations et développement personnel', metier: 'Formations', type: 'EducationalOrganization' },
 };
 const CAT_BY_SLUG = Object.fromEntries(Object.entries(CATS).map(([k, v]) => [v.slug, k]));
 // Anciennes adresses (catégories d'avant le 2026-11-30) : redirigées vers la nouvelle

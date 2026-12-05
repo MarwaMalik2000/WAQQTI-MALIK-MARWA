@@ -243,8 +243,12 @@ let allSalons = [];
 // ── Catégories (partagées avec l'annuaire) ──
 const CAT_LABELS = {
   coiffure:'Coiffure (Hommes & Femmes)', onglerie:'Onglerie', maquillage:'Maquillage',
-  regard:'Beauté du regard', soin_visage:'Soin du visage', spa:'Spa & massage', bienetre:'Bien-être'
+  regard:'Beauté du regard', soin_visage:'Soin du visage', spa:'Spa & massage', bienetre:'Bien-être',
+  formations:'Formations & Développement personnel'
 };
+// « formations » active le module Formations (onglet gérant + section publique).
+// Ce n'est pas une spécialité : elle ne compte pas dans la limite de la formule.
+const nbCategoriesComptees = cats => (cats || []).filter(c => c !== 'formations').length;
 const CAT_KEYS = Object.keys(CAT_LABELS);
 // Toutes les catégories sont proposées quel que soit le genre (coiffure = hommes et femmes)
 function catsForGenre(g){ return CAT_KEYS; }
@@ -291,7 +295,7 @@ document.getElementById('create-form').addEventListener('submit', async e => {
   };
   // Limites de la formule (vérifiées aussi par la base)
   const F = WAQQTI.formule({ formule: payload.formule });
-  if (payload.categories.length > F.max_categories) {
+  if (nbCategoriesComptees(payload.categories) > F.max_categories) {
     alert.className = 'alert show error';
     alert.textContent = `❌ La formule ${F.nom} est limitée à ${F.max_categories} catégorie(s).`;
     return;
@@ -479,6 +483,7 @@ function renderSalons(salons) {
           <div class="salon-meta">
             <span class="badge ${F.code}">${F.nom}</span>
             ${s.fondateur ? '<span class="badge fondateur">⭐ Fondateur</span>' : ''}
+            ${(s.categories || []).includes('formations') ? '<span class="badge fondateur">🎓 Formations</span>' : ''}
             ${trialInfo}${aboInfo} · ${esc(s.wilaya || '—')}
           </div>
           <div class="salon-meta" style="margin-top:4px; font-family:monospace">/${esc(s.slug)}</div>
@@ -487,6 +492,7 @@ function renderSalons(salons) {
         <div class="salon-actions">
           <button class="icon-btn" onclick="copyLink('${s.id}')">📋 Lien</button>
           <button class="icon-btn" onclick="changeFormule('${s.id}', '${F.code}')">⚡ Formule</button>
+          <button class="icon-btn" onclick="changerCategories('${s.id}')">🏷 Catégories</button>
           <button class="icon-btn" onclick="enregistrerPaiement('${s.id}')">💰 Paiement</button>
           <button class="icon-btn" onclick="basculerFondateur('${s.id}', ${!!s.fondateur})">${s.fondateur ? '☆ Retirer fondateur' : '⭐ Fondateur'}</button>
           <button class="icon-btn" onclick="renouvelerEssai('${s.id}')">♻️ Essai +30j</button>
@@ -613,6 +619,27 @@ async function changeFormule(id, current) {
 
   if (error) WAQQTI.toast(error.message, 'error');
   else { WAQQTI.toast(`Formule changée : ${WAQQTI.formule({ formule: newFormule }).nom}`); loadSalons(); }
+}
+
+// Catégories d'un salon existant (annuaire + module Formations)
+async function changerCategories(id) {
+  const s = salonDe(id);
+  const actuelles = s.categories || [];
+  const F = WAQQTI.formule(s);
+  const lignes = CAT_KEYS.map((k, i) => `${i + 1} = ${CAT_LABELS[k]}${actuelles.includes(k) ? '  ✓' : ''}`).join('\n');
+  const defaut = CAT_KEYS.map((k, i) => actuelles.includes(k) ? i + 1 : null).filter(Boolean).join(',');
+  const saisie = prompt(
+    `Catégories de « ${s.nom} » (formule ${F.nom} : ${F.max_categories} max, « Formations » en plus)\n\n${lignes}\n\nNuméros séparés par des virgules (ex : 3,8) :`,
+    defaut);
+  if (saisie === null) return;
+  const choix = [...new Set(saisie.split(/[^\d]+/).filter(Boolean).map(n => CAT_KEYS[parseInt(n) - 1]).filter(Boolean))];
+  if (nbCategoriesComptees(choix) > F.max_categories) {
+    WAQQTI.toast(`La formule ${F.nom} est limitée à ${F.max_categories} catégorie(s) (hors Formations).`, 'error');
+    return;
+  }
+  const { error } = await WAQQTI.supabase.from('salons').update({ categories: choix }).eq('id', id);
+  if (error) WAQQTI.toast(error.message, 'error');
+  else { WAQQTI.toast('Catégories enregistrées ✓'); loadSalons(); }
 }
 
 // Paiement reçu : prolonge l'abonnement de 1 ou 3 mois (depuis l'échéance,
