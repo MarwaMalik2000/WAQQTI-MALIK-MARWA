@@ -8,7 +8,7 @@
   <link rel="icon" href="/assets/logo.svg"/>
   <meta name="theme-color" content="#F68423"/>
   <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600;700&family=DM+Sans:wght@300;400;500;600&family=Amiri:wght@700&family=Tajawal:wght@400;500;700&display=swap" rel="stylesheet"/>
-  <script src="assets/i18n.js?v=20261205f"></script>
+  <script src="assets/i18n.js?v=20261209"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.0/dist/umd/supabase.js"></script>
   <script src="assets/config.js?v=20261205" defer></script>
   <style>
@@ -102,7 +102,12 @@
     .salon .go:hover::before{transform:translateX(130%)}
     .salon .go:active{transform:scale(.97)}
     .empty{text-align:center;color:var(--brun-l);padding:50px 20px;grid-column:1/-1}
-    @media(max-width:600px){.searchbar{flex-direction:column}.btn{width:100%}}
+    .seg{display:flex;gap:10px;margin:0 0 22px}
+    .seg[hidden]{display:none}
+    .seg button{flex:1;max-width:220px;height:46px;border-radius:50px;border:1.5px solid var(--or-lt);background:#fff;color:var(--or-dk);font:700 15px inherit;font-family:inherit;cursor:pointer;transition:background .2s var(--ease),color .2s var(--ease),transform .15s var(--ease)}
+    .seg button:active{transform:scale(.97)}
+    .seg button.on{background:var(--or);border-color:var(--or);color:#fff}
+    @media(max-width:600px){.searchbar{flex-direction:column}.btn{width:100%}.seg button{max-width:none}}
     @media (prefers-reduced-motion:reduce){
       html{scroll-behavior:auto}
       .header,.header::before,.header h1,.header p,.searchbar,
@@ -160,12 +165,16 @@
   <div class="wrap">
     <div class="searchbar">
       <input type="text" id="q" placeholder="🔍 Nom du salon, ville, adresse…" data-i18n-attr="placeholder:ann.recherche_ph"/>
-      <select id="genre" style="padding:13px 14px;border:1.5px solid var(--cream2);border-radius:12px;font-size:15px;font-family:inherit;background:#fff"><option value="" data-i18n="ann.genre_tous">Hommes & Femmes</option><option value="homme" data-i18n="ann.genre_h">Hommes</option><option value="femme" data-i18n="ann.genre_f">Femmes</option></select>
+      <select id="genre" hidden aria-hidden="true" style="padding:13px 14px;border:1.5px solid var(--cream2);border-radius:12px;font-size:15px;font-family:inherit;background:#fff"><option value="" data-i18n="ann.genre_tous">Hommes & Femmes</option><option value="homme" data-i18n="ann.genre_h">Hommes</option><option value="femme" data-i18n="ann.genre_f">Femmes</option></select>
       <select id="cat" style="padding:13px 14px;border:1.5px solid var(--cream2);border-radius:12px;font-size:15px;font-family:inherit;background:#fff"><option value="">Toutes spécialités</option></select>
       <select id="gamme" style="padding:13px 14px;border:1.5px solid var(--cream2);border-radius:12px;font-size:15px;font-family:inherit;background:#fff"><option value="" data-i18n="ann.prix_tous">Prix</option><option value="1">€ — Éco</option><option value="2">€€ — Moyen</option><option value="3">€€€ — Premium</option></select>
       <select id="wilaya" style="padding:13px 14px;border:1.5px solid var(--cream2);border-radius:12px;font-size:15px;font-family:inherit;background:#fff"><option value="">Toutes les wilayas</option></select>
       <button class="btn" id="btn-search" data-i18n="ann.rechercher">Rechercher</button>
       <button class="btn btn-ghost" id="btn-geo" data-i18n="ann.autour">📍 Autour de moi</button>
+    </div>
+    <div id="coiff-genre" class="seg" hidden>
+      <button type="button" data-g="homme" data-i18n="ann.genre_h">Hommes</button>
+      <button type="button" data-g="femme" data-i18n="ann.genre_f">Femmes</button>
     </div>
     <div id="results" class="grid"><div class="empty">Chargement des salons…</div></div>
   </div>
@@ -182,7 +191,7 @@ function newLabel(){ return (window.WQ&&WQ.t&&WQ.t('ann.nouveau')!=='ann.nouveau
  
 // Catégories (mêmes clés que l'admin) — libellés traduits via i18n si dispo
 var CAT_KEYS=['coiffure','onglerie','maquillage','regard','soin_visage','spa','bienetre','formations'];
-var CAT_FR={coiffure:'Coiffure (Hommes & Femmes)',onglerie:'Onglerie',maquillage:'Maquillage',regard:'Beauté du regard',soin_visage:'Soin du visage',spa:'Spa & massage',bienetre:'Bien-être',formations:'Formations & Développement personnel'};
+var CAT_FR={coiffure:'Coiffure',onglerie:'Onglerie',maquillage:'Maquillage',regard:'Beauté du regard',soin_visage:'Soin du visage',spa:'Spa & massage',bienetre:'Bien-être',formations:'Formations & Développement personnel'};
 function catLabel(k){ if(window.WQ&&WQ.t){ var v=WQ.t('cat.'+k); if(v&&v!=='cat.'+k) return v; } return CAT_FR[k]||k; }
 function peuplerCats(){
   var sel=document.getElementById('cat'); if(!sel) return;
@@ -343,7 +352,22 @@ function boot(){
   document.getElementById('btn-geo').addEventListener('click', autourDeMoi);
   document.getElementById('wilaya').addEventListener('change', appliquerFiltres);
   document.getElementById('genre').addEventListener('change', appliquerFiltres);
-  document.getElementById('cat').addEventListener('change', appliquerFiltres);
+  // Coiffure → choisir Hommes ou Femmes (les salons mixtes vont dans les deux)
+  var gSel=document.getElementById('genre'), seg=document.getElementById('coiff-genre');
+  function majSeg(){
+    seg.hidden = document.getElementById('cat').value!=='coiffure';
+    seg.querySelectorAll('button').forEach(function(b){
+      var on=b.getAttribute('data-g')===gSel.value;
+      b.classList.toggle('on',on); b.setAttribute('aria-pressed',on?'true':'false');
+    });
+  }
+  seg.addEventListener('click', function(e){
+    var b=e.target.closest('button[data-g]'); if(!b) return;
+    var g=b.getAttribute('data-g'); gSel.value=(gSel.value===g?'':g);
+    majSeg(); appliquerFiltres();
+  });
+  document.getElementById('cat').addEventListener('change', function(){ gSel.value=''; majSeg(); appliquerFiltres(); });
+  majSeg();
   document.getElementById('gamme').addEventListener('change', appliquerFiltres);
   peuplerCats();
   document.addEventListener('wq:langchange', function(){ peuplerCats(); appliquerFiltres(); });
