@@ -33,6 +33,12 @@
     #new-cats label { display:inline-flex; align-items:center; gap:8px; background:var(--cream); padding:8px 12px; border-radius:10px; font-size:13px; font-weight:500; cursor:pointer; border:1.5px solid transparent; transition:.18s var(--ease) }
     #new-cats label:hover { border-color:var(--cream2); transform:translateY(-1px) }
     #new-cats input[type=checkbox] { width:18px; height:18px; flex:0 0 auto; margin:0; padding:0; accent-color:var(--or) }
+    /* Case « Salon fondateur » : même correctif (sinon la case prend toute la largeur et pousse le texte à droite) */
+    .form-row label.check { display:flex; align-items:center; gap:10px; cursor:pointer; flex-wrap:wrap }
+    .form-row label.check input[type=checkbox] { width:18px; height:18px; flex:0 0 auto; margin:0; padding:0; accent-color:var(--or) }
+    .copy-btn { display:inline-flex; align-items:center; gap:6px; margin-top:8px; padding:8px 14px; background:var(--or); color:#fff; border:none; border-radius:50px; font-size:13px; font-weight:600; font-family:inherit; cursor:pointer; transition:.18s var(--ease) }
+    .copy-btn:hover { background:var(--or-dk); transform:translateY(-1px) }
+    .copy-btn.done { background:#1A7A4A }
     .form-row input:focus, .form-row select:focus { outline:none; border-color:var(--or); box-shadow:0 0 0 4px rgba(246,132,35,.1); transform:translateY(-1px) }
     .form-flex { display:flex; gap:10px }
     .form-flex > div { flex:1 }
@@ -169,7 +175,7 @@
         </div>
 
         <div class="form-row">
-          <label style="display:flex;align-items:center;gap:8px;cursor:pointer">
+          <label class="check">
             <input type="checkbox" id="new-fondateur"> ⭐ Salon fondateur <small style="color:var(--brun-l);font-weight:400">(60 jours d'essai · 30 places)</small>
           </label>
         </div>
@@ -320,16 +326,18 @@ document.getElementById('create-form').addEventListener('submit', async e => {
 
   // Compte gérant
   let gerantMsg = '';
+  let idsTexte = '';
   const gerantEmail = document.getElementById('new-gerant').value.trim();
   const gerantMdp = document.getElementById('new-mdp').value.trim();
   if (gerantEmail && gerantMdp) {
     // Créer le compte (email + mot de passe) via l'Edge Function sécurisée
     const res = await creerCompteGerant(data.id, gerantEmail, gerantMdp);
     if (res.ok) {
+      idsTexte = `Votre espace gérant Waqqti :\nhttps://www.waqqti.com/pro/dashboard\nEmail : ${gerantEmail}\nMot de passe : ${gerantMdp}`;
       gerantMsg = `<br><br>✅ <b>Compte gérant ${res.created ? 'créé' : 'mis à jour'} & lié</b><br>
         <div style="background:#fff;border:1px solid #EEE7DC;border-radius:8px;padding:10px;margin-top:6px">
         🔗 <b>https://www.waqqti.com/pro/dashboard</b><br>📧 <b>${gerantEmail}</b><br>🔑 <b>${gerantMdp}</b></div>
-        <span style="color:var(--brun-l)">Transmets ces identifiants au gérant.</span>`;
+        <button type="button" class="copy-btn" id="copy-ids">📋 Copier les identifiants</button>`;
     } else {
       gerantMsg = `<br><br><b style="color:#C03">⚠️ Compte non créé :</b> ${res.error}`;
     }
@@ -348,20 +356,44 @@ document.getElementById('create-form').addEventListener('submit', async e => {
   // Afficher le lien
   const link = document.getElementById('result-link');
   link.className = 'link-output show';
+  const lienSalon = `https://www.waqqti.com/salon/${data.slug}`;
+  let waTexte = `Bonjour ${data.nom}, votre espace Waqqti est prêt ! 🎉\nVotre lien de réservation : ${lienSalon}\nEnvoyez-moi vos prestations pour qu'on les ajoute.`;
+  if (idsTexte) waTexte += `\n\n${idsTexte}`;
   link.innerHTML = `
     <strong>Lien public à envoyer au salon :</strong><br>
-    <span style="color:var(--or)">https://www.waqqti.com/salon/${esc(data.slug)}</span><br><br>
+    <span style="color:var(--or)">${esc(lienSalon)}</span><br><br>
     <strong>Message WhatsApp prêt à envoyer :</strong><br>
-    <em>Bonjour ${esc(data.nom)}, votre espace Waqqti est prêt ! 🎉<br>
-    Votre lien de réservation : https://www.waqqti.com/salon/${esc(data.slug)}<br>
-    Envoyez-moi vos prestations pour qu'on les ajoute.</em>
+    <em style="white-space:pre-line">${esc(waTexte)}</em><br>
+    <button type="button" class="copy-btn" id="copy-wa">📋 Copier le message</button>
     ${gerantMsg}
   `;
+  brancherCopie('copy-wa', waTexte, '✅ Message copié');
+  if (idsTexte) brancherCopie('copy-ids', idsTexte, '✅ Identifiants copiés');
 
   document.getElementById('create-form').reset();
   renderCats();
   loadSalons();
 });
+
+// Bouton « Copier » : presse-papiers, avec repli pour les navigateurs sans clipboard API.
+function brancherCopie(id, texte, okLabel) {
+  const btn = document.getElementById(id);
+  if (!btn) return;
+  const label = btn.textContent;
+  btn.addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText(texte);
+    } catch (e) {
+      const ta = document.createElement('textarea');
+      ta.value = texte; ta.setAttribute('readonly', '');
+      ta.style.position = 'fixed'; ta.style.opacity = '0';
+      document.body.appendChild(ta); ta.select();
+      document.execCommand('copy'); ta.remove();
+    }
+    btn.textContent = okLabel; btn.classList.add('done');
+    setTimeout(() => { btn.textContent = label; btn.classList.remove('done'); }, 2000);
+  });
+}
 
 // CHARGER LES SALONS
 async function loadSalons() {
