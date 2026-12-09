@@ -27,6 +27,13 @@
     .card h2 { font-family:'Cormorant Garamond',serif; font-size:22px; letter-spacing:-.015em; margin-bottom:18px; color:var(--brun) }
     .form-row { margin-bottom:14px }
     .form-row label { display:block; font-size:13px; font-weight:600; margin-bottom:5px; color:var(--brun) }
+    .form-row .check-line { display:flex; align-items:center; gap:10px; cursor:pointer; font-weight:600 }
+    .form-row .check-line input[type=checkbox] { width:18px; height:18px; flex:0 0 auto; margin:0; padding:0; accent-color:var(--or) }
+    .wa-box { background:#fff; border:1px solid #EEE7DC; border-radius:10px; padding:12px; margin-top:6px; white-space:pre-wrap; font-style:italic; font-family:inherit }
+    .wa-actions { display:flex; gap:8px; flex-wrap:wrap; margin-top:8px }
+    .wa-actions button, .wa-actions a { display:inline-flex; align-items:center; gap:6px; padding:9px 16px; border-radius:50px; border:none; cursor:pointer; font:600 13px inherit; font-family:inherit; text-decoration:none }
+    .wa-copy { background:var(--or); color:#fff }
+    .wa-open { background:#25D366; color:#fff }
     .form-row input, .form-row select { width:100%; padding:11px 14px; border:1.5px solid #F5E2CC; border-radius:10px; font-size:14px; font-family:inherit; transition:.2s var(--ease) }
     /* Cases à cocher des catégories : ne pas hériter du width:100% */
     #new-cats { display:flex; flex-wrap:wrap; gap:8px }
@@ -169,7 +176,7 @@
         </div>
 
         <div class="form-row">
-          <label style="display:flex;align-items:center;gap:8px;cursor:pointer">
+          <label class="check-line">
             <input type="checkbox" id="new-fondateur"> ⭐ Salon fondateur <small style="color:var(--brun-l);font-weight:400">(60 jours d'essai · 30 places)</small>
           </label>
         </div>
@@ -320,12 +327,14 @@ document.getElementById('create-form').addEventListener('submit', async e => {
 
   // Compte gérant
   let gerantMsg = '';
+  let compteTxt = '';
   const gerantEmail = document.getElementById('new-gerant').value.trim();
   const gerantMdp = document.getElementById('new-mdp').value.trim();
   if (gerantEmail && gerantMdp) {
     // Créer le compte (email + mot de passe) via l'Edge Function sécurisée
     const res = await creerCompteGerant(data.id, gerantEmail, gerantMdp);
     if (res.ok) {
+      compteTxt = `\n\nVotre espace gérant : https://www.waqqti.com/pro/dashboard\nE-mail : ${gerantEmail}\nMot de passe : ${gerantMdp}`;
       gerantMsg = `<br><br>✅ <b>Compte gérant ${res.created ? 'créé' : 'mis à jour'} & lié</b><br>
         <div style="background:#fff;border:1px solid #EEE7DC;border-radius:8px;padding:10px;margin-top:6px">
         🔗 <b>https://www.waqqti.com/pro/dashboard</b><br>📧 <b>${gerantEmail}</b><br>🔑 <b>${gerantMdp}</b></div>
@@ -345,18 +354,36 @@ document.getElementById('create-form').addEventListener('submit', async e => {
     gerantMsg = `<br><br><span style="color:var(--brun-l)">ℹ️ Renseigne l'email + un mot de passe pour créer le compte du gérant, ou fais-le plus tard via <b>🔑 Compte</b>.</span>`;
   }
 
+  // Message WhatsApp (texte brut, identifiants inclus si le compte a été créé)
+  const waTxt = `Bonjour ${data.nom}, votre espace Waqqti est prêt ! 🎉\n` +
+    `Votre lien de réservation : https://www.waqqti.com/salon/${data.slug}` +
+    compteTxt +
+    `\n\nEnvoyez-moi vos prestations pour qu'on les ajoute.`;
+  const waNum = (data.telephone || '').replace(/\D/g, '').replace(/^00/, '');
+
   // Afficher le lien
   const link = document.getElementById('result-link');
   link.className = 'link-output show';
   link.innerHTML = `
     <strong>Lien public à envoyer au salon :</strong><br>
     <span style="color:var(--or)">https://www.waqqti.com/salon/${esc(data.slug)}</span><br><br>
-    <strong>Message WhatsApp prêt à envoyer :</strong><br>
-    <em>Bonjour ${esc(data.nom)}, votre espace Waqqti est prêt ! 🎉<br>
-    Votre lien de réservation : https://www.waqqti.com/salon/${esc(data.slug)}<br>
-    Envoyez-moi vos prestations pour qu'on les ajoute.</em>
+    <strong>Message WhatsApp prêt à envoyer :</strong>
+    <div class="wa-box" id="wa-msg">${esc(waTxt)}</div>
+    <div class="wa-actions">
+      <button type="button" class="wa-copy" id="wa-copy">📋 Copier le message</button>
+      ${waNum ? `<a class="wa-open" href="https://wa.me/${waNum}?text=${encodeURIComponent(waTxt)}" target="_blank" rel="noopener">💬 Ouvrir dans WhatsApp</a>` : ''}
+    </div>
     ${gerantMsg}
   `;
+  document.getElementById('wa-copy').addEventListener('click', async (e) => {
+    const b = e.currentTarget;
+    try { await navigator.clipboard.writeText(waTxt); }
+    catch (_) {
+      const r = document.createRange(); r.selectNodeContents(document.getElementById('wa-msg'));
+      const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r); document.execCommand('copy'); sel.removeAllRanges();
+    }
+    b.textContent = '✅ Copié !'; setTimeout(() => { b.textContent = '📋 Copier le message'; }, 2000);
+  });
 
   document.getElementById('create-form').reset();
   renderCats();
