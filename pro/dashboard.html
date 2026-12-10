@@ -13,6 +13,7 @@
   <!-- i18n.js dans le <head> (obligatoire : jourCourt() utilisé au chargement) -->
   <script src="../assets/i18n.js?v=20261210c"></script>
   <script src="../assets/config.js?v=20261210" defer></script>
+  <script src="../assets/agenda-local.js?v=20261210m" defer></script>
   <style>
     :root{
       --or:#F68423; --or-dk:#D26F1A; --or-lt:#F5B865;
@@ -209,6 +210,21 @@
     .gal-mv button{flex:1;height:34px;border-radius:10px;border:1px solid var(--line);background:#fff;color:var(--brun);font-size:16px;font-weight:700;cursor:pointer;touch-action:manipulation}
     .gal-mv button:hover:not([disabled]){border-color:var(--or);color:var(--or)}
     .gal-mv button[disabled]{opacity:.3;cursor:default}
+    /* Hors connexion : barre d'état + créneaux du formulaire « Nouveau RDV » */
+    #net-bar{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:9000;background:var(--brun-d);color:#fff;border-radius:50px;
+      padding:10px 12px 10px 18px;font-size:13px;font-weight:600;box-shadow:0 12px 34px rgba(44,26,14,.32);display:flex;gap:12px;align-items:center;
+      max-width:calc(100vw - 24px);line-height:1.4}
+    #net-bar.sync{background:linear-gradient(135deg,var(--or),var(--or-dk))}
+    #net-bar.err{background:var(--red)}
+    #net-bar button{background:rgba(255,255,255,.18);color:#fff;border:none;border-radius:50px;padding:6px 12px;font:inherit;cursor:pointer;white-space:nowrap}
+    .slots{display:flex;flex-wrap:wrap;gap:8px}
+    .slot{padding:8px 12px;border-radius:10px;border:1.5px solid var(--line);background:#fff;font-weight:600;font-size:13px;cursor:pointer;font-family:inherit;color:var(--brun);transition:.15s var(--ease)}
+    .slot:hover{border-color:var(--or)}
+    .slot.pris{background:#F6EFE7;color:#B9A794;text-decoration:line-through}
+    .slot.sel{background:linear-gradient(135deg,var(--or),var(--or-dk));color:#fff;border-color:transparent;text-decoration:none}
+    tr.en-file td{background:#FFFAF3}
+    .off-note{background:#F6EFE7;border:1px dashed var(--brun-l);color:var(--brun);font-size:14px}
+    @media(max-width:820px){#net-bar{bottom:12px;font-size:12px}}
   </style>
   <!-- WQ-SEO-INJECT : SEO social, icônes, consentement, anti-spam (ajout auto) -->
   <link rel="canonical" href="https://www.waqqti.com/pro/dashboard"/>
@@ -272,6 +288,9 @@
   <main class="main" id="main"><div class="empty">Chargement…</div></main>
 </div>
  
+<!-- Hors connexion / RDV en attente d'envoi -->
+<div id="net-bar" class="hidden" role="status" aria-live="polite"></div>
+
 <!-- ═══════════ KILL SWITCH ═══════════ -->
 <div id="killswitch" class="hidden">
   <div class="ks-card">
@@ -319,14 +338,51 @@ async function toutesLesPages(fabrique){
 function T(k, fr){ if(window.WQ && WQ.t){ var v=WQ.t(k); if(v && v!==k) return v; } return fr; }
  
 /* ---- Démarrage : attendre config.js puis vérifier la session ---- */
+var bootEssais=0;
 function boot(){
-  if(!sb()){ return setTimeout(boot, 60); } // attend WAQQTI.supabase
+  if(!sb()){ // attend WAQQTI.supabase
+    // Sans internet ET jamais ouvert ici avec internet : la bibliothèque n'est pas en cache.
+    if(++bootEssais===120){ var e0=$('login-err'); if(e0) e0.textContent=T('pro.off_premiere','Pas de connexion internet. Ouvrez l\'espace gérant une première fois avec internet pour pouvoir l\'utiliser hors connexion.'); }
+    return setTimeout(boot, 60);
+  }
   bindStatic();
+  enregistrerSW();
+  // Sans internet, le renouvellement d'une session expirée peut réessayer
+  // pendant ~30 s : au-delà de 4 s, on ouvre l'espace avec la session
+  // gardée sur cet appareil (le renouvellement se fera au retour d'internet).
+  var fait=false;
+  function ouvrir(user){ if(fait) return; fait=true; onLogin(user).catch(erreurChargement); }
+  var minuteur=setTimeout(function(){
+    var u=window.WQAgenda && WQAgenda.utilisateurHorsLigne();
+    if(u && !fait){ WQAgenda.marquerHorsLigne(true); ouvrir(u); }
+  }, 4000);
   sb().auth.getSession().then(function(res){
+    if(fait) return;
+    clearTimeout(minuteur);
     var session = res && res.data && res.data.session;
-    if(session && session.user){ onLogin(session.user).catch(erreurChargement); }
-    else { showLogin(); }
-  }).catch(erreurChargement);
+    if(session && session.user){ ouvrir(session.user); return; }
+    // Pas de connexion : la session expirée ne peut pas être renouvelée.
+    // On rouvre l'espace avec la dernière session gardée sur cet appareil.
+    var u=userHorsLigne(res && res.error);
+    if(u){ WQAgenda.marquerHorsLigne(true); ouvrir(u); return; }
+    fait=true; showLogin();
+  }).catch(function(e){
+    if(fait) return;
+    clearTimeout(minuteur);
+    var u=userHorsLigne(e);
+    if(u){ WQAgenda.marquerHorsLigne(true); ouvrir(u); } else { fait=true; erreurChargement(e); }
+  });
+}
+function userHorsLigne(err){
+  if(!window.WQAgenda) return null;
+  if(navigator.onLine!==false && !WQAgenda.estErreurReseau(err)) return null;
+  return WQAgenda.utilisateurHorsLigne();
+}
+// Hors connexion (réseau coupé, ou wifi sans internet)
+function horsLigne(){ return !!(window.WQAgenda && WQAgenda.estHorsLigne()) || navigator.onLine===false; }
+// Service worker : garde la page et ses scripts pour l'ouvrir sans internet.
+function enregistrerSW(){
+  if('serviceWorker' in navigator) navigator.serviceWorker.register('/service-worker.js').catch(function(){});
 }
 document.addEventListener('DOMContentLoaded', boot);
  
@@ -366,12 +422,33 @@ function erreurChargement(e){
     T('pro.erreur_chargement','Un problème est survenu au chargement de votre espace.')+
     '<br><br><button class="btn" onclick="location.reload()">'+T('pro.recharger','Recharger la page')+'</button></div>';
 }
-async function doLogout(){ await sb().auth.signOut(); location.reload(); }
+async function doLogout(){
+  var n=(STATE.salon && window.WQAgenda) ? WQAgenda.nbEnAttente(STATE.salon.id) : 0;
+  if(n && !confirm(T('pro.off_logout','{n} RDV ne sont pas encore envoyés (pas de connexion). Ils restent sur cet appareil et partiront à votre prochaine connexion. Se déconnecter quand même ?').replace('{n}',n))) return;
+  if(window.WQAgenda) WQAgenda.oublierDernier();
+  var r=await sb().auth.signOut().catch(function(e){ return {error:e}; });
+  if(r && r.error) await sb().auth.signOut({scope:'local'}).catch(function(){});
+  location.reload();
+}
  
 async function onLogin(user){
   STATE.user = user;
   // Charger le salon du gérant (RLS : owner = auth.uid())
-  var r = await sb().from('salons').select('*').eq('owner', user.id).limit(1).maybeSingle();
+  var r;
+  if(window.WQAgenda && WQAgenda.estHorsLigne()) r={error:{message:'hors connexion'}};
+  else if(window.WQAgenda) r=await WQAgenda.delai(sb().from('salons').select('*').eq('owner', user.id).limit(1).maybeSingle(), 8000);
+  else r=await sb().from('salons').select('*').eq('owner', user.id).limit(1).maybeSingle();
+  if(r.error && window.WQAgenda && WQAgenda.estErreurReseau(r.error)){
+    WQAgenda.marquerHorsLigne(true);
+    // Pas de connexion : salon gardé sur cet appareil à la dernière visite
+    var memo=WQAgenda.salonMemorise(user.id);
+    if(!memo){
+      showLogin();
+      $('login-err').textContent=T('pro.off_premiere','Pas de connexion internet. Ouvrez l\'espace gérant une première fois avec internet pour pouvoir l\'utiliser hors connexion.');
+      return;
+    }
+    r={data:memo, error:null}; STATE.ouvertHorsLigne=true;
+  }
   if(r.error || !r.data){
     // Ce compte n'est rattaché à aucun salon → PAS un compte pro.
     // On garde l'écran de connexion (on n'ouvre pas le dashboard) et on explique.
@@ -389,6 +466,7 @@ async function onLogin(user){
   $('app').classList.remove('hidden');
   STATE.salon = r.data;
   $('side-salon').textContent = r.data.nom;
+  if(!STATE.ouvertHorsLigne && window.WQAgenda) WQAgenda.memoriserSalon(user, r.data);
  
   // KILL SWITCH — double verrou : ici + RLS côté base
   var acces = await WAQQTI.verifierAcces(r.data);
@@ -408,7 +486,103 @@ async function onLogin(user){
  
   majNavFormations();
   switchView('agenda');
-  majBadgeAcomptes();
+  if(!horsLigne()) majBadgeAcomptes();
+  demarrerHorsLigne();
+}
+
+/* ════════════ HORS CONNEXION (copie locale + envoi au retour d'internet) ════════════ */
+var horsLigneDemarre=false;
+function demarrerHorsLigne(){
+  if(!window.WQAgenda || horsLigneDemarre) return;
+  horsLigneDemarre=true;
+  var sid=STATE.salon.id;
+  WQAgenda.surChangement(majBarreReseau);
+  WQAgenda.surReseau(function(off){ majBarreReseau(); if(!off) apresRetourReseau(); });
+  window.addEventListener('online', function(){ WQAgenda.sonder(); });
+  window.addEventListener('offline', function(){ WQAgenda.marquerHorsLigne(true); });
+  // Toutes les 30 s : internet est-il revenu ? reste-t-il des RDV à envoyer ?
+  setInterval(function(){
+    if(WQAgenda.estHorsLigne()) WQAgenda.sonder();
+    else if(WQAgenda.file(sid).some(function(o){return !o.erreur;})) synchroAgenda();
+  }, 30000);
+  if(!horsLigne()){
+    chargerReferentiels();
+    WQAgenda.precharger(sid).catch(function(){});
+    synchroAgenda();
+  }
+  majBarreReseau();
+}
+// Prestations, équipe et clientes connues : gardées pour le formulaire hors connexion
+async function chargerReferentiels(){
+  var sid=STATE.salon.id, D=WQAgenda.delai;
+  try{
+    var p=await D(sb().from('prestations').select('*').eq('salon_id',sid).order('ordre',{ascending:true}),10000);
+    if(!p.error) WQAgenda.sauverRef(sid,'prestations',p.data||[]);
+    var e=await D(sb().from('employes').select('*').eq('salon_id',sid).order('ordre',{ascending:true}),10000);
+    if(!e.error) WQAgenda.sauverRef(sid,'employes',e.data||[]);
+    var c=await D(sb().from('reservations').select('client_nom,client_telephone').eq('salon_id',sid)
+      .neq('statut','annule').order('created_at',{ascending:false}).limit(800),10000);
+    if(!c.error){
+      var vus={}, liste=[];
+      (c.data||[]).forEach(function(x){ var k=(x.client_nom||'').trim().toLowerCase(); if(k && !vus[k]){ vus[k]=1; liste.push({nom:x.client_nom.trim(), tel:x.client_telephone||''}); } });
+      WQAgenda.sauverRef(sid,'clients',liste);
+    }
+  }catch(err){}
+}
+// Internet revenu : envoi des RDV en attente, puis mise à jour de la copie locale
+var retourEnCours=false;
+async function apresRetourReseau(){
+  if(retourEnCours) return; retourEnCours=true;
+  try{
+    var sid=STATE.salon.id;
+    await synchroAgenda();
+    if(horsLigne()) return;
+    chargerReferentiels();
+    WQAgenda.precharger(sid).catch(function(){});
+    if(STATE.ouvertHorsLigne){
+      // Ouvert sans internet : on relit le salon (abonnement, horaires…) et le Kill Switch
+      var r=await WQAgenda.delai(sb().from('salons').select('*').eq('id',sid).maybeSingle(),10000);
+      if(!r.error && r.data){
+        STATE.ouvertHorsLigne=false;
+        STATE.salon=r.data; WQAgenda.memoriserSalon(STATE.user, r.data);
+        STATE.acces=await WAQQTI.verifierAcces(r.data); renderTrialPill(STATE.acces);
+        if(!STATE.acces.actif){ location.reload(); return; }
+        majNavFormations(); majBadgeAcomptes();
+      }
+    }
+    if(STATE.view==='agenda' && $('agenda-date')) loadAgenda($('agenda-date').value);
+  } finally { retourEnCours=false; }
+}
+function nbActifsEquipe(){
+  return (WQAgenda.ref(STATE.salon.id,'employes')||[]).filter(function(e){ return e.actif!==false; }).length;
+}
+async function synchroAgenda(){
+  var sid=STATE.salon.id;
+  if(!WQAgenda.file(sid).some(function(o){return !o.erreur;})) return;
+  var res=await WQAgenda.synchroniser(sid, STATE.salon, nbActifsEquipe());
+  if(res.envoyes) WAQQTI.toast(T('pro.off_envoyes','{n} RDV envoyé(s) ✓').replace('{n}',res.envoyes));
+  if(res.conflits) WAQQTI.toast(T('pro.off_conflits_toast','Attention : {n} RDV sur un créneau pris entre-temps. Voir l\'agenda.').replace('{n}',res.conflits),'warn');
+  if(res.erreurs) WAQQTI.toast(T('pro.off_refuses','{n} RDV refusé(s) par le serveur. Voir l\'agenda.').replace('{n}',res.erreurs),'error');
+  majBarreReseau();
+  if(STATE.view==='agenda' && $('agenda-date') && (res.envoyes||res.erreurs)) loadAgenda($('agenda-date').value);
+}
+function majBarreReseau(){
+  var b=$('net-bar'); if(!b || !STATE.salon || !window.WQAgenda) return;
+  var f=WQAgenda.file(STATE.salon.id);
+  var nErr=f.filter(function(o){return o.erreur;}).length, nAtt=f.length-nErr;
+  var off=horsLigne();
+  if(!off && !f.length){ b.className='hidden'; b.innerHTML=''; return; }
+  var att=nAtt? ' · <b>'+ltr(nAtt)+' '+T('pro.off_a_envoyer','RDV à envoyer')+'</b>' : '';
+  if(off){
+    b.className='';
+    b.innerHTML='<span>📴 '+T('pro.off_barre','Hors connexion : l\'agenda reste disponible.')+att+'</span>';
+  } else if(nAtt){
+    b.className='sync';
+    b.innerHTML='<span>⏳ '+T('pro.off_envoi','{n} RDV en attente d\'envoi').replace('{n}',ltr(nAtt))+'</span><button type="button" onclick="this.disabled=true;synchroAgenda()">'+T('pro.off_reessayer','Envoyer')+'</button>';
+  } else {
+    b.className='err';
+    b.innerHTML='<span>⚠️ '+T('pro.off_refuses_barre','{n} RDV refusé(s) par le serveur').replace('{n}',ltr(nErr))+'</span><button type="button" onclick="switchView(\'agenda\')">'+T('pro.off_voir','Voir')+'</button>';
+  }
 }
  
 function majToggleLangue(){
@@ -435,10 +609,16 @@ function renderTrialPill(acces){
 function switchView(view){
   STATE.view=view;
   document.querySelectorAll('.nav-item').forEach(function(el){
-    el.classList.toggle('active', el.dataset.view===view);
+    el.classList.toggle('active', el.dataset.view===(view==='rdv'?'agenda':view));
   });
+  // Sans internet, seuls l'agenda et l'ajout de RDV fonctionnent.
+  if(horsLigne() && view!=='agenda' && view!=='rdv'){
+    $('main').innerHTML='<div class="card empty">📴 '+T('pro.off_page','Pas de connexion internet : cette page en a besoin. L\'agenda et l\'ajout de RDV restent disponibles.')+
+      '<br><br><button class="btn" onclick="switchView(\'agenda\')">'+T('pro.agenda','Agenda')+'</button></div>';
+    return;
+  }
   try{
-    var p=({agenda:viewAgenda,acomptes:viewAcomptes,clients:viewClients,prestations:viewPrestations,
+    var p=({agenda:viewAgenda,rdv:function(){ return formRdv(STATE.jour); },acomptes:viewAcomptes,clients:viewClients,prestations:viewPrestations,
       equipe:viewEquipe,avis:viewAvis,attente:viewAttente,formations:viewFormations,parametres:viewParametres,abonnement:viewAbonnement}[view]||viewAgenda)();
     if(p && p.catch) p.catch(erreurChargement);
   }catch(e){ erreurChargement(e); }
@@ -457,12 +637,15 @@ async function viewAgenda(){
     '<div class="toolbar">'+
       '<button class="btn btn-sm" id="tab-jour">'+T('pro.jour','Jour')+'</button>'+
       '<button class="btn btn-ghost btn-sm" id="tab-mois">'+T('pro.mois','Mois')+'</button>'+
+      '<button class="btn btn-sm" id="btn-nouveau-rdv">'+T('pro.rdv_nouveau','+ Nouveau RDV')+'</button>'+
     '</div></div>'+
     '<div id="agenda-controls"></div>'+
     '<div id="agenda-body"><div class="empty">'+T('common.chargement','Chargement…')+'</div></div>';
   $('tab-jour').addEventListener('click', function(){ showJour(today); });
   $('tab-mois').addEventListener('click', function(){ var d=new Date(); showMois(d.getFullYear(), d.getMonth()); });
-  showJour(today);
+  $('btn-nouveau-rdv').addEventListener('click', function(){ formRdv(($('agenda-date')&&$('agenda-date').value)||today); });
+  var j0=STATE.jourApres||today; STATE.jourApres=null;
+  showJour(j0);
   renderQuotaBanner();
 }
 /* ---- Échéance d'abonnement : rappel 5 jours avant, puis retard (3 j de grâce) ---- */
@@ -529,6 +712,9 @@ async function loadMois(y,m){
   var end=y+'-'+p2(m+1)+'-'+p2(new Date(y,m+1,0).getDate())+'T23:59:59+01:00';
   var r=await sb().from('reservations').select('date_rdv,prix,statut')
     .eq('salon_id',STATE.salon.id).gte('date_rdv',start).lte('date_rdv',end);
+  if(r.error && window.WQAgenda && WQAgenda.estErreurReseau(r.error)){
+    body.innerHTML='<div class="card empty">📴 '+T('pro.off_mois','Hors connexion : la vue Mois a besoin d\'internet. La vue Jour reste disponible.')+'</div>'; return;
+  }
   if(r.error){ body.innerHTML='<div class="card empty">Erreur : '+esc(r.error.message)+'</div>'; return; }
   var byDay={};
   (r.data||[]).forEach(function(x){
@@ -564,23 +750,45 @@ async function loadMois(y,m){
     '<div style="display:grid;grid-template-columns:repeat(7,1fr);gap:6px">'+cells+'</div>'+
     '<p class="muted" style="text-align:center;margin-top:12px">'+T('pro.clic_jour','Cliquez sur un jour pour voir le détail.')+'</p></div>';
 }
+// Heure de la copie locale : « 10/12 à 21:40 »
+function quandCopie(ms){
+  if(!ms) return '';
+  var d=new Date(ms);
+  return d.toLocaleDateString('fr-FR',{timeZone:TZ,day:'2-digit',month:'2-digit'})+' '+T('pro.off_a','à')+' '+algHeure(d.toISOString());
+}
+function nomMembre(id){
+  if(!id) return '';
+  var l=(STATE.employes&&STATE.employes.length)?STATE.employes:((window.WQAgenda&&WQAgenda.ref(STATE.salon.id,'employes'))||[]);
+  var e=l.find(function(x){ return x.id===id; });
+  return e?e.nom:'';
+}
 async function loadAgenda(jour){
   var body=$('agenda-body'); if(!body) return;
-  var start=jour+'T00:00:00+01:00', end=jour+'T23:59:59+01:00';
-  var r = await sb().from('reservations').select('*')
-    .eq('salon_id', STATE.salon.id)
-    .gte('date_rdv', start).lte('date_rdv', end)
-    .order('date_rdv',{ascending:true});
-  if(r.error){ body.innerHTML='<div class="card empty">Erreur : '+esc(r.error.message)+'</div>'; return; }
-  var list=r.data||[];
+  STATE.jour=jour;
+  var res;
+  try{ res=await WQAgenda.chargerJour(STATE.salon.id, jour); }
+  catch(e){ body.innerHTML='<div class="card empty">Erreur : '+esc(e.message||e)+'</div>'; return; }
+  // Un autre jour a été choisi pendant le chargement : on ignore cette réponse
+  if(STATE.jour!==jour || !$('agenda-body')) return;
+  // RDV saisis sur cet appareil et pas encore envoyés
+  var list=res.rows.concat(WQAgenda.ajoutsEnAttente(STATE.salon.id, jour))
+    .sort(function(a,b){ return a.date_rdv<b.date_rdv?-1:a.date_rdv>b.date_rdv?1:0; });
   var actifs=list.filter(function(x){return x.statut!=='annule';});
   var ca=actifs.reduce(function(s,x){return s+Number(x.prix||0);},0);
   var head='<div class="stat-grid">'+
     '<div class="stat"><div class="v">'+actifs.length+'</div><div class="l">'+T('pro.rdv_jour','RDV du jour')+'</div></div>'+
     '<div class="stat"><div class="v">'+fmtPrix(ca)+'</div><div class="l">'+T('pro.ca_prevu','CA prévu')+'</div></div>'+
     '<div class="stat"><div class="v">'+list.filter(function(x){return x.statut==='annule';}).length+'</div><div class="l">'+T('pro.annules','Annulés')+'</div></div></div>';
-  head=(await foBandeauAgenda(jour))+head;
-  if(!list.length){ body.innerHTML=head+'<div class="card empty">'+T('pro.aucun_rdv','Aucun rendez-vous ce jour.')+'</div>'; return; }
+  var off='';
+  if(res.horsLigne){
+    off='<div class="card off-note">📴 '+(res.jamaisVu
+      ? T('pro.off_jamais','Hors connexion : ce jour n\'a pas encore été chargé sur cet appareil. Les RDV que vous ajoutez seront envoyés au retour d\'internet.')
+      : T('pro.off_copie','Hors connexion : copie de l\'agenda du {d}. Les réservations en ligne faites depuis apparaîtront au retour d\'internet.').replace('{d}',ltr(quandCopie(res.at))))+'</div>';
+  }
+  head=renderConflits()+off+(res.horsLigne?'':(await foBandeauAgenda(jour)))+head;
+  if(STATE.jour!==jour || !$('agenda-body')) return;
+  if(!list.length){ body.innerHTML=head+'<div class="card empty">'+T('pro.aucun_rdv','Aucun rendez-vous ce jour.')+
+    '<br><br><button class="btn btn-sm" onclick="formRdv(\''+jour+'\')">'+T('pro.rdv_nouveau','+ Nouveau RDV')+'</button></div>'; return; }
   var rows=list.map(function(x){
     var h=algHeure(x.date_rdv);
     var st=x.statut==='annule'?'<span class="pill red">'+T('pro.st_annule','Annulé')+'</span>'
@@ -593,33 +801,228 @@ async function loadAgenda(jour){
                                :' <span class="pill gray">💳 '+T('pro.ac_non_recu','reçu non envoyé')+'</span>')
          :x.acompte_statut==='recu'?' <span class="pill green">💳 '+T('pro.ac_paye','payé')+'</span>'
          :x.acompte_statut==='refuse'?' <span class="pill red">💳 '+T('pro.ac_refuse','refusé')+'</span>':'';
-    // Actions seulement si le RDV est encore actif
-    var actions=(x.statut==='confirme')
-      ? '<button class="btn btn-sm" onclick="terminerRdv(\''+x.id+'\')">'+T('pro.terminer','Terminer')+'</button> '+
-        '<button class="btn btn-ghost btn-sm" onclick="annulerRdv(\''+x.id+'\')">'+T('common.annuler','Annuler')+'</button>'
-      : (x.statut==='en_attente')
-      ? '<button class="btn btn-ghost btn-sm" onclick="annulerRdv(\''+x.id+'\')">'+T('common.annuler','Annuler')+'</button>'
-      : '<span class="muted">—</span>';
-    return '<tr><td><b>'+ltr(h)+'</b></td><td>'+esc(x.prestation_nom||'—')+'</td>'+
-      '<td>'+esc(x.client_nom)+'<div class="muted" dir="ltr">'+esc(x.client_telephone||'')+'</div></td>'+
-      '<td>'+fmtPrix(x.prix)+'</td><td>'+st+ac+'</td>'+
+    // Pas encore envoyé (saisi hors connexion) / refusé par le serveur
+    var file=x._enFile
+      ? (x._erreur
+          ? ' <span class="pill red" title="'+esc(x._erreur)+'">⚠️ '+T('pro.off_refuse','Refusé')+'</span><div class="muted" style="margin-top:4px;max-width:260px">'+esc(x._erreur)+'</div>'
+          : ' <span class="pill gray">⏳ '+T('pro.off_pill','À envoyer')+'</span>')
+      : '';
+    var actions;
+    if(x._erreur){
+      actions='<button class="btn btn-sm" onclick="reessayerRdv(\''+x.id+'\')">'+T('pro.off_reessayer2','Réessayer')+'</button> '+
+        '<button class="btn btn-ghost btn-sm" onclick="supprimerRdvFile(\''+x.id+'\')">'+T('common.supprimer','Supprimer')+'</button>';
+    } else if(x.statut==='confirme'){
+      actions='<button class="btn btn-sm" onclick="terminerRdv(\''+x.id+'\')">'+T('pro.terminer','Terminer')+'</button> '+
+        '<button class="btn btn-ghost btn-sm" onclick="annulerRdv(\''+x.id+'\')">'+T('common.annuler','Annuler')+'</button>';
+    } else if(x.statut==='en_attente'){
+      actions='<button class="btn btn-ghost btn-sm" onclick="annulerRdv(\''+x.id+'\')">'+T('common.annuler','Annuler')+'</button>';
+    } else actions='<span class="muted">—</span>';
+    var membre=nomMembre(x.employe_id);
+    var tel='<div class="muted" dir="ltr">'+esc(x.client_telephone||'')+'</div>';
+    var parSalon=x.source==='pro'?' <span title="'+esc(T('pro.rdv_par_salon','Ajouté par le salon'))+'">📞</span>':'';
+    return '<tr'+(x._enFile?' class="en-file"':'')+'><td><b>'+ltr(h)+'</b></td>'+
+      '<td>'+esc(x.prestation_nom||'—')+(membre?'<div class="muted">'+esc(membre)+'</div>':'')+'</td>'+
+      '<td>'+esc(x.client_nom)+parSalon+tel+(x.notes?'<div class="muted" style="max-width:240px">📝 '+esc(x.notes)+'</div>':'')+'</td>'+
+      '<td>'+fmtPrix(x.prix)+'</td><td>'+st+ac+file+'</td>'+
       '<td>'+actions+'</td></tr>';
   }).join('');
   body.innerHTML=head+'<div class="card"><table><thead><tr><th>'+T('pro.th_heure','Heure')+'</th><th>'+T('pro.th_prestation','Prestation')+'</th>'+
     '<th>'+T('pro.th_client','Client')+'</th><th>'+T('pro.th_prix','Prix')+'</th><th>'+T('pro.th_statut','Statut')+'</th><th></th></tr></thead><tbody>'+rows+'</tbody></table></div>';
 }
+// RDV ajoutés hors connexion qui tombent sur un créneau réservé entre-temps
+function renderConflits(){
+  var l=WQAgenda.listeConflits(STATE.salon.id);
+  if(!l.length) return '';
+  return '<div class="card" style="background:#FDECEC;border:1px solid var(--red)">'+
+    '<b>⚠️ '+T('pro.conf_titre','Créneaux en double après la coupure')+'</b>'+
+    '<p class="muted" style="margin:6px 0 4px">'+T('pro.conf_txt','Ces RDV ajoutés hors connexion tombent sur un créneau réservé entre-temps. Appelez une des clientes pour déplacer son RDV.')+'</p>'+
+    l.map(function(c){
+      return '<div class="row" style="align-items:flex-start;gap:12px"><div><b>'+ltr(algDate(c.date_rdv)+' · '+algHeure(c.date_rdv))+'</b> — '+
+        esc(c.client_nom)+(c.client_telephone?' '+ltr(esc(c.client_telephone)):'')+(c.prestation_nom?' ('+esc(c.prestation_nom)+')':'')+
+        '<div class="muted" style="margin-top:3px">'+T('pro.conf_avec','En même temps que :')+' '+
+        (c.avec||[]).map(function(a){ return esc(a.client_nom)+' '+ltr(algHeure(a.date_rdv))+(a.client_telephone?' '+ltr(esc(a.client_telephone)):''); }).join(' · ')+
+        '</div></div><button class="btn btn-ghost btn-sm" onclick="vuConflit(\''+c.id+'\')">'+T('pro.conf_ok','C\'est réglé')+'</button></div>';
+    }).join('')+'</div>';
+}
+function vuConflit(id){ WQAgenda.ignorerConflit(STATE.salon.id,id); if($('agenda-date')) loadAgenda($('agenda-date').value); }
+function reessayerRdv(id){ WQAgenda.reessayer(STATE.salon.id,id); synchroAgenda(); if($('agenda-date')) loadAgenda($('agenda-date').value); }
+function supprimerRdvFile(id){
+  if(!confirm(T('pro.off_suppr','Supprimer ce RDV de cet appareil ? Il n\'a pas été enregistré en ligne.'))) return;
+  WQAgenda.supprimerDeLaFile(STATE.salon.id,id); if($('agenda-date')) loadAgenda($('agenda-date').value);
+}
 async function annulerRdv(id){
   if(!confirm(T('pro.confirm_annuler','Annuler ce rendez-vous ?'))) return;
-  var r=await sb().from('reservations').update({statut:'annule'}).eq('id',id);
-  if(r.error) WAQQTI.toast(r.error.message,'error');
-  else { WAQQTI.toast(T('pro.toast_annule','Rendez-vous annulé')); loadAgenda($('agenda-date').value); }
+  var r=await WQAgenda.changerStatut(STATE.salon.id, id, 'annule');
+  if(!r.ok) WAQQTI.toast(r.error.message,'error');
+  else { WAQQTI.toast(r.enFile?T('pro.off_statut','Enregistré sur cet appareil : envoyé au retour d\'internet.'):T('pro.toast_annule','Rendez-vous annulé'), r.enFile?'warn':undefined); loadAgenda($('agenda-date').value); }
 }
 async function terminerRdv(id){
-  var r=await sb().from('reservations').update({statut:'termine'}).eq('id',id);
-  if(r.error) WAQQTI.toast(r.error.message,'error');
-  else { WAQQTI.toast(T('pro.toast_termine','Rendez-vous terminé ✓')); loadAgenda($('agenda-date').value); }
+  var r=await WQAgenda.changerStatut(STATE.salon.id, id, 'termine');
+  if(!r.ok) WAQQTI.toast(r.error.message,'error');
+  else { WAQQTI.toast(r.enFile?T('pro.off_statut','Enregistré sur cet appareil : envoyé au retour d\'internet.'):T('pro.toast_termine','Rendez-vous terminé ✓'), r.enFile?'warn':undefined); loadAgenda($('agenda-date').value); }
 }
- 
+
+/* ════════════ NOUVEAU RDV (ajout manuel : cliente qui appelle ou passe au salon) ════════════ */
+// Prestations / équipe : en ligne si possible, sinon la copie gardée sur l'appareil
+async function referentiel(cle){
+  var sid=STATE.salon.id;
+  if(!horsLigne()){
+    try{
+      var r=await sb().from(cle).select('*').eq('salon_id',sid).order('ordre',{ascending:true});
+      if(!r.error){ WQAgenda.sauverRef(sid,cle,r.data||[]); return r.data||[]; }
+    }catch(e){}
+  }
+  return WQAgenda.ref(sid,cle)||[];
+}
+var RDV={};
+async function formRdv(jour){
+  STATE.view='rdv';
+  document.querySelectorAll('.nav-item').forEach(function(el){ el.classList.toggle('active', el.dataset.view==='agenda'); });
+  var main=$('main');
+  var auj=algJour(new Date());
+  jour=jour||STATE.jour||auj;
+  main.innerHTML='<div class="empty">'+T('common.chargement','Chargement…')+'</div>';
+  var prest=(await referentiel('prestations')).filter(function(p){ return p.actif!==false; });
+  var emps=(await referentiel('employes')).filter(function(e){ return e.actif!==false; });
+  var clients=WQAgenda.ref(STATE.salon.id,'clients')||[];
+  RDV={prest:prest, emps:emps, clients:clients, rows:[]};
+  var journee=STATE.salon.mode_reservation==='journee';
+  var off=horsLigne();
+  var optsP='<option value="">'+T('pro.rdv_choisir','— Choisir —')+'</option>'+
+    prest.map(function(p){ return '<option value="'+p.id+'">'+esc(p.nom)+' · '+(p.duree_minutes||30)+' min · '+esc(WAQQTI.formatPrix(p.prix))+'</option>'; }).join('')+
+    '<option value="__autre">'+T('pro.rdv_autre','Autre (saisie libre)')+'</option>';
+  var champMembre=emps.length
+    ? '<div class="field"><label for="r-emp">'+T('pro.rdv_membre','Avec')+'</label><select class="inp" id="r-emp"><option value="">'+T('pro.rdv_peu_importe','Peu importe')+'</option>'+
+      emps.map(function(e){ return '<option value="'+e.id+'">'+esc(e.nom)+'</option>'; }).join('')+'</select></div>'
+    : '';
+  main.innerHTML='<div class="page-head"><h1>'+T('pro.rdv_titre','Nouveau rendez-vous')+'</h1>'+
+    '<button class="btn btn-ghost" onclick="STATE.jourApres=\''+jour+'\';switchView(\'agenda\')">'+T('pro.retour','← Retour')+'</button></div>'+
+    (off?'<div class="card off-note">📴 '+T('pro.rdv_off','Hors connexion : le RDV est gardé sur cet appareil et envoyé tout seul au retour d\'internet. La confirmation WhatsApp de la cliente partira à ce moment-là.')+'</div>':'')+
+    '<div class="card" style="max-width:760px">'+
+    '<p class="muted" style="margin-bottom:18px">'+T('pro.rdv_intro','Une cliente appelle ou passe au salon ? Ajoutez son RDV ici : tout votre agenda reste au même endroit et le créneau est bloqué pour les réservations en ligne.')+'</p>'+
+    '<div class="field-grid">'+
+      '<div class="field"><label for="r-nom">'+T('pro.rdv_nom','Nom de la cliente')+' *</label><input class="inp" id="r-nom" list="r-clients" autocomplete="off" maxlength="80"></div>'+
+      '<div class="field"><label for="r-tel">'+T('pro.th_telephone','Téléphone')+'</label><input class="inp" id="r-tel" type="tel" dir="ltr" inputmode="tel" placeholder="0555 12 34 56" maxlength="20"></div>'+
+    '</div>'+
+    '<datalist id="r-clients">'+clients.slice(0,500).map(function(c){ return '<option value="'+esc(c.nom)+'">'+esc(c.tel||'')+'</option>'; }).join('')+'</datalist>'+
+    '<div class="field"><label for="r-prest">'+T('pro.th_prestation','Prestation')+' *</label><select class="inp" id="r-prest">'+optsP+'</select></div>'+
+    '<div class="field hidden" id="r-autre-box"><label for="r-autre">'+T('pro.rdv_autre_nom','Nom de la prestation')+' *</label><input class="inp" id="r-autre" maxlength="80"></div>'+
+    '<div class="field-grid">'+
+      '<div class="field"><label for="r-prix">'+T('pro.f_prix','Prix (DA)')+'</label><input class="inp" type="number" min="0" step="50" id="r-prix" value="0"></div>'+
+      '<div class="field"'+(journee?' style="display:none"':'')+'><label for="r-duree">'+T('pro.f_duree','Durée (min)')+'</label><input class="inp" type="number" min="5" max="720" step="5" id="r-duree" value="30"></div>'+
+    '</div>'+
+    champMembre+
+    '<div class="field-grid">'+
+      '<div class="field"><label for="r-date">'+T('pro.rdv_date','Date')+' *</label><input class="inp" type="date" id="r-date" value="'+jour+'"></div>'+
+      '<div class="field"'+(journee?' style="display:none"':'')+'><label for="r-heure">'+T('pro.th_heure','Heure')+' *</label><input class="inp" type="time" id="r-heure" step="300"'+(journee?' value="09:00"':'')+'></div>'+
+    '</div>'+
+    (journee?'':'<div class="field"><label>'+T('pro.rdv_creneaux','Créneaux libres')+'</label><div class="slots" id="r-slots"></div><div class="muted" id="r-slots-info" style="margin-top:8px"></div></div>')+
+    '<div class="field"><label for="r-notes">'+T('pro.rdv_notes','Note (optionnel)')+'</label><textarea class="inp" id="r-notes" style="min-height:70px" maxlength="500" placeholder="'+esc(T('pro.rdv_notes_ph','ex : a appelé, préfère Sarah, cheveux longs…'))+'"></textarea></div>'+
+    '<button class="btn" id="r-save">'+T('pro.rdv_ajouter','Ajouter le rendez-vous')+'</button></div>';
+
+  $('r-prest').addEventListener('change', function(){
+    var v=this.value, p=RDV.prest.find(function(x){ return x.id===v; });
+    $('r-autre-box').classList.toggle('hidden', v!=='__autre');
+    if(p){ $('r-prix').value=Number(p.prix||0); $('r-duree').value=p.duree_minutes||30; }
+    majCreneaux();
+  });
+  $('r-nom').addEventListener('change', function(){
+    var n=this.value.trim().toLowerCase(), c=RDV.clients.find(function(x){ return x.nom.toLowerCase()===n; });
+    if(c && c.tel && !$('r-tel').value) $('r-tel').value=c.tel;
+  });
+  $('r-date').addEventListener('change', function(){ chargerJourRdv(); });
+  $('r-duree').addEventListener('change', majCreneaux);
+  if($('r-emp')) $('r-emp').addEventListener('change', majCreneaux);
+  $('r-heure').addEventListener('change', majCreneaux);
+  $('r-save').addEventListener('click', saveRdv);
+  chargerJourRdv();
+  $('r-nom').focus();
+}
+async function chargerJourRdv(){
+  var j=$('r-date').value; if(!j) return;
+  RDV.jour=j;
+  var res; try{ res=await WQAgenda.chargerJour(STATE.salon.id, j); }catch(e){ res={rows:[]}; }
+  if(RDV.jour!==j) return;
+  RDV.rows=res.rows.concat(WQAgenda.ajoutsEnAttente(STATE.salon.id, j));
+  majCreneaux();
+}
+function rdvCandidat(heure){
+  var j=$('r-date').value;
+  return { id:'_candidat', date_rdv:j+'T'+heure+':00+01:00', duree_minutes:parseInt($('r-duree').value,10)||30,
+           employe_id:($('r-emp')&&$('r-emp').value)||null };
+}
+// Créneaux du jour selon les horaires du salon ; les créneaux déjà pris sont barrés
+// (le gérant peut quand même saisir une autre heure à la main).
+function majCreneaux(){
+  var box=$('r-slots'); if(!box) return;
+  var s=STATE.salon, j=$('r-date').value, info=$('r-slots-info');
+  var t2m=function(t){ var p=String(t||'').split(':'); return (+p[0])*60+(+p[1]||0); };
+  var m2t=function(m){ return String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0'); };
+  var open=t2m(s.heure_ouverture||'09:00'), close=t2m(s.heure_fermeture||'19:00'), step=s.intervalle_creneaux||30;
+  var pD=s.pause_debut?t2m(s.pause_debut):null, pF=s.pause_fin?t2m(s.pause_fin):null;
+  var dur=parseInt($('r-duree').value,10)||30, sel=$('r-heure').value;
+  var auj=algJour(new Date()), nowMin=-1;
+  if(j===auj){ var hm=algHeure(new Date().toISOString()).split(':'); nowMin=(+hm[0])*60+(+hm[1]); }
+  var dow=new Date(j+'T12:00:00Z').getUTCDay();
+  var ferme=(s.jours_fermes||[]).indexOf(dow)>=0;
+  var nb=nbActifsEquipe(), html='', libres=0;
+  for(var t=open; t+dur<=close; t+=step){
+    if(pD!=null && pF!=null && t<pF && t+dur>pD) continue;
+    if(t<=nowMin) continue;
+    var h=m2t(t), pris=WQAgenda.conflits(rdvCandidat(h), RDV.rows, s, nb).length>0;
+    if(!pris) libres++;
+    html+='<button type="button" class="slot'+(pris?' pris':'')+(h===sel?' sel':'')+'" data-h="'+h+'" title="'+(pris?esc(T('pro.rdv_pris','Déjà pris')):'')+'">'+h+'</button>';
+  }
+  box.innerHTML=html||'<span class="muted">'+T('pro.rdv_aucun_creneau','Aucun créneau dans vos horaires ce jour-là : saisissez l\'heure à la main.')+'</span>';
+  info.textContent=ferme?T('pro.rdv_ferme','Ce jour est fermé dans vos horaires : vous pouvez quand même ajouter le RDV.')
+    :(html && !libres?T('pro.rdv_complet','Tous les créneaux sont pris : vous pouvez quand même saisir une heure.'):'');
+  box.querySelectorAll('.slot').forEach(function(b){
+    b.addEventListener('click', function(){ $('r-heure').value=b.dataset.h; majCreneaux(); });
+  });
+}
+async function saveRdv(){
+  var btn=$('r-save');
+  var nom=$('r-nom').value.trim(), tel=$('r-tel').value.trim();
+  var pv=$('r-prest').value, p=RDV.prest.find(function(x){ return x.id===pv; });
+  var journee=STATE.salon.mode_reservation==='journee';
+  var j=$('r-date').value, h=journee?'09:00':$('r-heure').value;
+  var nomPrest=pv==='__autre'?$('r-autre').value.trim():(p?p.nom:'');
+  if(!nom){ WAQQTI.toast(T('pro.rdv_err_nom','Indiquez le nom de la cliente'),'error'); $('r-nom').focus(); return; }
+  if(!nomPrest){ WAQQTI.toast(T('pro.rdv_err_prest','Choisissez une prestation'),'error'); (pv==='__autre'?$('r-autre'):$('r-prest')).focus(); return; }
+  if(!j || !/^\d{2}:\d{2}$/.test(h)){ WAQQTI.toast(T('pro.rdv_err_heure','Choisissez la date et l\'heure'),'error'); return; }
+  if(tel && String(tel).replace(/\D/g,'').length<9){ WAQQTI.toast(T('pro.rdv_err_tel','Numéro de téléphone incomplet'),'error'); $('r-tel').focus(); return; }
+  var row={
+    employe_id:($('r-emp')&&$('r-emp').value)||null,
+    prestation_id:p?p.id:null,
+    prestation_nom:nomPrest,
+    duree_minutes:Math.max(5, parseInt($('r-duree').value,10)||30),
+    prix:Math.max(0, parseFloat($('r-prix').value)||0),
+    client_nom:nom,
+    client_telephone:tel?WAQQTI.formatPhone(tel):null,
+    date_rdv:j+'T'+h+':00+01:00',
+    notes:$('r-notes').value.trim()||null,
+    statut:'confirme'
+  };
+  btn.disabled=true;
+  // Vérifie le créneau sur l'agenda le plus frais possible
+  var res; try{ res=await WQAgenda.chargerJour(STATE.salon.id, j); }catch(e){ res={rows:RDV.rows||[]}; }
+  var existants=res.rows.concat(WQAgenda.ajoutsEnAttente(STATE.salon.id, j));
+  var c=WQAgenda.conflits(row, existants, STATE.salon, nbActifsEquipe());
+  if(c.length && !confirm(T('pro.rdv_conflit','Ce créneau est déjà pris :')+'\n'+
+      c.map(function(x){ return '• '+algHeure(x.date_rdv)+' — '+x.client_nom+(x.prestation_nom?' ('+x.prestation_nom+')':''); }).join('\n')+
+      '\n\n'+T('pro.rdv_conflit_q','Ajouter quand même ?'))){ btn.disabled=false; return; }
+  var r=await WQAgenda.creerRdv(STATE.salon.id, row);
+  btn.disabled=false;
+  if(!r.ok){ WAQQTI.toast((r.error&&r.error.message)||T('pro.rdv_err','Impossible d\'ajouter le RDV'),'error'); return; }
+  WAQQTI.toast(r.enFile?T('pro.rdv_ok_off','RDV gardé sur cet appareil : il sera envoyé au retour d\'internet.'):T('pro.rdv_ok','Rendez-vous ajouté ✓'), r.enFile?'warn':undefined);
+  // La cliente rejoint la liste des clientes connues (saisie plus rapide la prochaine fois)
+  var cl=WQAgenda.ref(STATE.salon.id,'clients')||[];
+  if(!cl.some(function(x){ return x.nom.toLowerCase()===nom.toLowerCase(); })){ cl.unshift({nom:nom, tel:row.client_telephone||''}); WQAgenda.sauverRef(STATE.salon.id,'clients',cl); }
+  majBarreReseau();
+  STATE.jourApres=j;
+  switchView('agenda');
+}
+
 /* ════════════ ACOMPTES (validation des justificatifs) ════════════ */
 async function viewAcomptes(){
   var main=$('main');
