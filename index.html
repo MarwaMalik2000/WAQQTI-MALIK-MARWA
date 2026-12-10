@@ -455,10 +455,23 @@
       .plan.star { transform:none }
       .nav-links a:not(.btn-nav):not(.lien-pro):not(.lien-client):not([href="/annuaire"]) { display:none }
     }
+    /* Mobile : la barre tenait sur 3 lignes et le bouton « Essai gratuit » sortait de l'écran.
+       On garde Annuaire, Espace pro et la langue ; l'essai est déjà le 1er bouton du hero,
+       l'espace client reste dans le pied de page et l'annuaire. */
+    @media(max-width:560px){
+      nav { padding:10px 4% }
+      .nav-links { gap:14px }
+      .nav-links a, .nav-links .lang-btn { font-size:13px; white-space:nowrap }
+      .nav-links .lien-client, .nav-links .btn-nav { display:none }
+    }
+    @media(max-width:360px){
+      .nav-links { gap:10px }
+      .nav-links a, .nav-links .lang-btn { font-size:12px }
+    }
     @media(max-width:480px){
+      .nav-logo img { height:52px }
       .sec, .how, .cta-sec, .pricing { padding-left:5%; padding-right:5% }
       .hero { padding-top:110px }
-      .nav-logo img { height:64px }
       .foot-in { grid-template-columns:1fr; gap:32px }
     }
   </style>
@@ -550,7 +563,7 @@
           <img src="/assets/logo.svg" alt="" aria-hidden="true"/>
           <div>
             <div class="ph-head-txt">waqqti</div>
-            <div class="ph-head-sub">Réservez en 30 secondes</div>
+            <div class="ph-head-sub" data-i18n="mock.sub">Réservez en 30 secondes</div>
           </div>
         </div>
         <div class="ph-body">
@@ -581,12 +594,11 @@
             </div>
           </div>
           <div style="background:var(--cream);border-radius:10px;padding:12px;text-align:center;border:1px solid rgba(246,132,35,.1)">
-            <div style="font-size:12px;color:var(--brun-l);margin-bottom:8px">Prestation choisie</div>
+            <div style="font-size:12px;color:var(--brun-l);margin-bottom:8px" data-i18n="book.recap_prestation">Prestation choisie</div>
             <div style="font-weight:600;font-size:13px;color:var(--brun)">Coupe + Brushing · 60 min</div>
             <div class="ph-price">1 800 DA</div>
-            <button type="button" onclick="this.textContent='✓ Réservé !';this.style.background='#2d9e5f'" style="margin-top:10px;width:100%;background:var(--or);color:#fff;border:none;border-radius:20px;padding:8px;font-size:13px;font-weight:600;cursor:pointer;transition:all .3s">
-              Confirmer le RDV
-            </button>
+            <button type="button" data-i18n="mock.confirmer" onclick="this.removeAttribute('data-i18n');this.textContent=(window.WQ&amp;&amp;WQ.getLang()==='ar')?'✓ تم الحجز!':'✓ Réservé !';this.style.background='#2d9e5f'" style="margin-top:10px;width:100%;background:var(--or);color:#fff;border:none;border-radius:20px;padding:8px;font-size:13px;font-weight:600;cursor:pointer;transition:all .3s">
+Confirmer le RDV</button>
           </div>
         </div>
       </div>
@@ -709,32 +721,32 @@
   <div class="foot-in">
     <div class="foot-brand">
       <img src="/assets/logo.svg" alt="Waqqti" loading="lazy"/>
-      <p>La première plateforme algérienne de réservation en ligne pour salons de beauté et coiffure.</p>
+      <p data-i18n="foot.desc">La première plateforme algérienne de réservation en ligne pour salons de beauté et coiffure.</p>
     </div>
     <div class="foot-col">
-      <h4>Produit</h4>
-      <a href="/annuaire">Annuaire des salons</a>
-      <a href="/auth">Espace client</a>
-      <a href="/pro/dashboard">Espace Pro</a>
-      <a href="#fonctions">Fonctionnalités</a>
-      <a href="#comment">Comment ça marche</a>
+      <h4 data-i18n="foot.produit">Produit</h4>
+      <a href="/annuaire" data-i18n="nav.annuaire">Annuaire des salons</a>
+      <a href="/auth" data-i18n="nav.espace_client">Espace client</a>
+      <a href="/pro/dashboard" data-i18n="nav.espace_pro">Espace Pro</a>
+      <a href="#fonctions" data-i18n="nav.fonctions">Fonctionnalités</a>
+      <a href="#comment" data-i18n="nav.comment">Comment ça marche</a>
     </div>
     <div class="foot-col">
-      <h4>Contact</h4>
-      <a href="mailto:contact@waqqti.com">contact@waqqti.com</a>
+      <h4 data-i18n="foot.contact">Contact</h4>
+      <a href="mailto:contact@waqqti.com"><bdi>contact@waqqti.com</bdi></a>
       <a href="https://wa.me/+213549829949" target="_blank">WhatsApp</a>
       <a href="https://instagram.com/waqqti" target="_blank" rel="noopener">Instagram</a>
     </div>
     <div class="foot-col">
-      <h4>Légal</h4>
-      <a href="/mentions">Mentions légales</a>
-      <a href="/confidentialite">Confidentialité</a>
-      <a href="/cgu">CGU</a>
+      <h4 data-i18n="foot.legal">Légal</h4>
+      <a href="/mentions" data-i18n="foot.mentions">Mentions légales</a>
+      <a href="/confidentialite" data-i18n="foot.confid">Confidentialité</a>
+      <a href="/cgu" data-i18n="foot.cgu">CGU</a>
     </div>
   </div>
   <div class="foot-bot">
-    <span>© 2026 Waqqti · Tous droits réservés</span>
-    <span>Fait avec ❤️ en Algérie 🇩🇿</span>
+    <span data-i18n="foot.droits">© 2026 Waqqti · Tous droits réservés</span>
+    <span data-i18n="foot.fait">Fait avec ❤️ en Algérie 🇩🇿</span>
   </div>
 </footer>
  
