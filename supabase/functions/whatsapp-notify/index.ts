@@ -7,7 +7,8 @@
 //  Événements couverts :
 //    • INSERT  → sans acompte : confirmation de RDV au client
 //              → avec acompte : UNIQUEMENT la demande d'acompte (pas de « confirmé »)
-//              → notification "nouveau RDV" au gérant
+//              → notification "nouveau RDV" au gérant (sauf RDV saisi par le salon :
+//                source = 'pro' ; et pas de confirmation client pour un RDV déjà passé)
 //    • UPDATE  justificatif déposé        → alerte gérant « à vérifier »
 //              acompte_statut 'recu'      → acompte validé = RDV confirmé (client)
 //              acompte_statut 'refuse'    → redemande d'acompte (si un reçu existait)
@@ -158,9 +159,16 @@ Deno.serve(async (req) => {
     mail: { to: clientMail, ...mailDemandeAcompte(row, salon, quand) },
   });
 
+  // RDV saisi par le salon lui-même (cliente qui appelle, ajout hors connexion
+  // envoyé au retour d'internet) : le gérant le connaît déjà.
+  const parSalon = row.source === "pro";
+  // RDV déjà passé au moment de l'envoi (saisi hors connexion pendant une
+  // coupure, ou noté après coup) : aucune confirmation à la cliente.
+  const dejaPasse = !!row.date_rdv && Date.parse(row.date_rdv) < Date.now();
+
   try {
     if (type === "INSERT") {
-      if (versClient) {
+      if (versClient && !dejaPasse) {
         if (acompteDu(row)) {
           // Acompte requis : PAS de message « confirmé ». Uniquement la demande
           // d'acompte, une seule fois pour cette réservation.
@@ -174,8 +182,8 @@ Deno.serve(async (req) => {
           });
         }
       }
-      // Notification gérant
-      if (versGerant && await premierEnvoi(row.id, "nouveau_rdv")) {
+      // Notification gérant (pas pour ses propres saisies)
+      if (versGerant && !parSalon && await premierEnvoi(row.id, "nouveau_rdv")) {
         await notifier({
           salon,
           wa: { to: gerantWa, template: "waqqti_nouveau_rdv",
