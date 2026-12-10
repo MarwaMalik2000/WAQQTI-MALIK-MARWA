@@ -467,6 +467,10 @@
     /* ── FORMATIONS (sessions) ── */
     .fo-item{display:flex;gap:14px;align-items:center;padding:14px;border:1.5px solid var(--cream2);border-radius:var(--r-md);margin-bottom:12px;cursor:pointer;background:#fff;transition:border-color .2s var(--ease),transform .2s var(--ease),box-shadow .2s var(--ease)}
     .fo-item:hover{border-color:var(--or);transform:translateY(-1px);box-shadow:var(--sh)}
+    .gal-strip{display:flex;gap:12px;overflow-x:auto;padding-bottom:6px;-webkit-overflow-scrolling:touch;scroll-snap-type:x proximity;align-items:flex-start}
+    .gal-item{flex:0 0 auto;height:180px;padding:0;margin:0;border:1px solid #F0E7DA;border-radius:14px;overflow:hidden;background:#FBF6EF;cursor:pointer;scroll-snap-align:start;display:block}
+    .gal-item img{display:block;height:100%;width:auto;max-width:none;min-width:90px;object-fit:contain}
+    @media (max-width:420px){.gal-item{height:150px}}
     .fo-thumb{width:64px;height:64px;border-radius:14px;object-fit:cover;flex-shrink:0;background:var(--cream);display:flex;align-items:center;justify-content:center;font-size:26px}
     .fo-meta{font-size:13px;color:var(--brun-l);margin-top:3px;line-height:1.45}
     .fo-badge{display:inline-block;padding:3px 10px;border-radius:50px;font-size:11px;font-weight:700;margin-top:6px}
@@ -1092,10 +1096,12 @@ function renderSalonGallery(photos){
   box.innerHTML =
     '<div class="card" style="padding:16px 18px">'+
       '<h2 class="card-title" style="margin-bottom:12px" data-i18n="book.galerie">'+T('book.galerie','Le salon en photos')+'</h2>'+
-      '<div style="display:flex;gap:12px;overflow-x:auto;padding-bottom:4px;-webkit-overflow-scrolling:touch">'+
+      '<div class="gal-strip">'+
         pics.map(function(u,i){
-          return '<img src="'+escHtml(u)+'" alt="" loading="lazy" onclick="openLightbox('+i+')" '+
-            'style="height:150px;min-width:150px;width:auto;border-radius:14px;object-fit:cover;cursor:pointer;flex-shrink:0;border:1px solid #F0E7DA">';
+          // L'image garde son format d'origine (portrait, paysage ou carré) : ni étirée ni coupée.
+          // Le bouton enveloppe l'image pour éviter le bug Safari des <img> étirées en flexbox.
+          return '<button type="button" class="gal-item" onclick="openLightbox('+i+')" aria-label="'+T('book.photo_n','Photo')+' '+(i+1)+'">'+
+            '<img src="'+escHtml(u)+'" alt="" loading="lazy" decoding="async"></button>';
         }).join('')+
       '</div>'+
     '</div>';
