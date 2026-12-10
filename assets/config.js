@@ -258,6 +258,37 @@
   /* ---------------------------------------------------------
      9. EXPORT GLOBAL
      --------------------------------------------------------- */
+  /* ---------------------------------------------------------
+     LIEN GOOGLE MAPS d'un salon
+     Priorité : lien Google Maps saisi par le gérant → coordonnées GPS →
+     adresse texte (les Plus Codes « P35P+C3 Gué de Constantine » marchent).
+     Renvoie null si l'adresse est vide ou trop vague (« Algérie », la seule
+     wilaya…) : dans ce cas l'adresse reste du texte simple.
+     --------------------------------------------------------- */
+  function sansAccents(x) {
+    return String(x || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  }
+  function mapsUrl(s) {
+    if (!s) return null;
+    var lien = String(s.maps_url || '').trim();
+    // Seulement des liens Google Maps (pas de redirection vers n'importe quel site)
+    if (/^https:\/\/((www\.)?google\.[a-z.]+\/maps|maps\.google\.[a-z.]+\/|maps\.app\.goo\.gl\/|goo\.gl\/maps\/)/i.test(lien)) return lien;
+    var lat = Number(s.latitude), lng = Number(s.longitude);
+    if (s.latitude != null && s.longitude != null && isFinite(lat) && isFinite(lng) &&
+        Math.abs(lat) <= 90 && Math.abs(lng) <= 180 && !(lat === 0 && lng === 0)) {
+      return 'https://www.google.com/maps/search/?api=1&query=' + lat + ',' + lng;
+    }
+    var adr = String(s.adresse || '').trim();
+    var pays = /alg[eé]rie|algeria|الجزائر/i;
+    var coeur = sansAccents(adr.replace(new RegExp(pays.source, 'gi'), '')).replace(/[\s,.;:\-–—\/()]+/g, ' ').trim();
+    if (coeur.length < 4) return null;                                   // vide / « Algérie »
+    if (s.wilaya && coeur === sansAccents(s.wilaya).replace(/[\s,.;:\-–—\/()]+/g, ' ').trim()) return null; // seulement la ville
+    var q = adr;
+    if (s.wilaya && coeur.indexOf(sansAccents(s.wilaya)) === -1) q += ', ' + s.wilaya;
+    if (!pays.test(q)) q += ', Algérie';
+    return 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(q);
+  }
+
   window.WAQQTI = {
     supabase: client,
     SUPABASE_URL: SUPABASE_URL,
@@ -276,6 +307,7 @@
     uploadJustificatif: uploadJustificatif,
     uploadImage: uploadImage,
     uploadAvisPhoto: uploadAvisPhoto,
+    mapsUrl: mapsUrl,
     urlSigneeJustificatif: urlSigneeJustificatif,
     loginGoogle: loginGoogle,
     inscriptionEmail: inscriptionEmail,
