@@ -488,9 +488,9 @@ var MOIS_NOMS=['janvier','février','mars','avril','mai','juin','juillet','août
 function showMois(y,m){
   $('tab-jour').className='btn btn-ghost btn-sm'; $('tab-mois').className='btn btn-sm';
   $('agenda-controls').innerHTML='<div class="toolbar" style="justify-content:center;margin-bottom:14px">'+
-    '<button class="btn btn-ghost btn-sm" id="m-prev">◀</button>'+
+    '<button class="btn btn-ghost btn-sm" id="m-prev" aria-label="'+T('pro.mois_prec','Mois précédent')+'">◀</button>'+
     '<b style="min-width:170px;text-align:center;font-size:17px;font-family:\'Cormorant Garamond\',serif">'+(window.WQ?WQ.moisNom(m):MOIS_NOMS[m])+' '+y+'</b>'+
-    '<button class="btn btn-ghost btn-sm" id="m-next">▶</button></div>';
+    '<button class="btn btn-ghost btn-sm" id="m-next" aria-label="'+T('pro.mois_suiv','Mois suivant')+'">▶</button></div>';
   $('m-prev').addEventListener('click', function(){ var d=new Date(y,m-1,1); showMois(d.getFullYear(),d.getMonth()); });
   $('m-next').addEventListener('click', function(){ var d=new Date(y,m+1,1); showMois(d.getFullYear(),d.getMonth()); });
   loadMois(y,m);
@@ -735,7 +735,7 @@ async function loadPrestations(){
       '<div class="muted">'+esc(p.categorie||'')+' · '+p.duree_minutes+' '+T('pro.min','min')+'</div>'+desc+'</div></div>'+
       '<div class="toolbar"><b>'+fmtPrixP(p)+'</b>'+
       '<button class="btn btn-ghost btn-sm" onclick="editPrestation(\''+p.id+'\')">'+T('pro.modifier','Modifier')+'</button>'+
-      '<button class="btn btn-ghost btn-sm" onclick="delPrestation(\''+p.id+'\')">🗑</button></div></div>';
+      '<button class="btn btn-ghost btn-sm" aria-label="'+T('common.supprimer','Supprimer')+'" onclick="delPrestation(\''+p.id+'\')">🗑</button></div></div>';
   }).join('')+'</div>';
 }
 // Les boutons « Modifier » ne passent que l'id (un nom avec une apostrophe
@@ -832,7 +832,7 @@ async function loadEquipe(){
       '<div class="muted" style="margin-top:2px;cursor:pointer;text-decoration:underline" onclick="viewEmployeRdv(\''+e.id+'\')">'+T('pro.voir_rdv','Voir ses rendez-vous')+'</div></div>'+
       '<div class="toolbar">'+
       '<button class="btn btn-ghost btn-sm" onclick="editEmploye(\''+e.id+'\')">'+T('pro.modifier','Modifier')+'</button>'+
-      '<button class="btn btn-ghost btn-sm" onclick="delEmploye(\''+e.id+'\')">🗑</button></div></div>';
+      '<button class="btn btn-ghost btn-sm" aria-label="'+T('common.supprimer','Supprimer')+'" onclick="delEmploye(\''+e.id+'\')">🗑</button></div></div>';
   }).join('')+'</div>';
 }
 async function viewEmployeRdv(id){
@@ -1626,6 +1626,22 @@ async function viewAbonnement(){
   if(u.email) html+='<div style="margin-top:6px;display:flex;justify-content:space-between"><span>'+T('pro.emails','E-mails')+'</span><b>'+ltr(u.email+'')+'</b></div>';
   box.innerHTML=html;
 }
+</script>
+<script>
+// Accessibilité : relie chaque <label> de .field au champ qui le suit (lecteurs d'écran, clic sur le libellé)
+(function(){
+  var n=0;
+  function lier(){
+    document.querySelectorAll('.field > label:not([for])').forEach(function(l){
+      var c=l.nextElementSibling;
+      if(!c||!/^(INPUT|SELECT|TEXTAREA)$/.test(c.tagName))return;
+      if(!c.id)c.id='wq-f'+(++n);
+      l.htmlFor=c.id;
+    });
+  }
+  new MutationObserver(lier).observe(document.body,{childList:true,subtree:true});
+  lier();
+})();
 </script>
 </body>
 </html>
