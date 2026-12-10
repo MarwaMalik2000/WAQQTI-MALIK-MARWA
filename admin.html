@@ -7,7 +7,7 @@
   <link rel="icon" href="/assets/logo.svg"/>
   <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@700&family=DM+Sans:wght@400;500;600&display=swap" rel="stylesheet"/>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.0/dist/umd/supabase.js"></script>
-  <script src="assets/config.js?v=20261205" defer></script>
+  <script src="assets/config.js?v=20261210" defer></script>
   <style>
     :root { --or:#F68423; --or-dk:#D26F1A; --cream:#FDEFE2; --cream2:#F5E2CC; --brun:#3D1F00; --brun-l:#7A5030; --green:#2D9E5F; --red:#E0454C; --blue:#4A6FE0; --ease:cubic-bezier(.22,.9,.32,1); --ease-spring:cubic-bezier(.34,1.42,.42,1); --ease-out:cubic-bezier(.16,1,.3,1) }
     *,*::before,*::after { margin:0; padding:0; box-sizing:border-box }
@@ -90,6 +90,23 @@
       .card,.stat,.salon-item{border-color:var(--brun-l)}
       .form-row input,.form-row select{border-color:var(--brun-l)}
     }
+    /* Logo + photos du salon (création et fiche existante) */
+    .md-row{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+    .md-logo{width:72px;height:72px;border-radius:16px;object-fit:cover;border:1px solid #EEE7DC;background:#FBF6EF;display:flex;align-items:center;justify-content:center;font-size:26px;flex:0 0 auto;overflow:hidden}
+    .md-logo img{width:100%;height:100%;object-fit:cover}
+    .md-grid{display:flex;flex-wrap:wrap;gap:12px;margin-top:10px}
+    .md-it{width:84px;display:flex;flex-direction:column;gap:5px}
+    .md-ph{position:relative;width:84px;height:84px}
+    .md-ph img{width:84px;height:84px;border-radius:10px;object-fit:cover;border:1px solid #EEE7DC;display:block}
+    .md-num{position:absolute;bottom:5px;left:5px;background:rgba(43,26,14,.72);color:#fff;font-size:11px;font-weight:700;line-height:1;padding:3px 6px;border-radius:999px}
+    .md-del{position:absolute;top:-7px;right:-7px;width:24px;height:24px;border-radius:50%;border:none;background:#C0272E;color:#fff;cursor:pointer;font-size:15px;line-height:1}
+    .md-mv{display:flex;gap:5px}
+    .md-mv button{flex:1;height:30px;border-radius:8px;border:1px solid #EEE7DC;background:#fff;color:var(--brun);font-weight:700;cursor:pointer}
+    .md-mv button[disabled]{opacity:.3;cursor:default}
+    .md-hint{font-size:12px;color:var(--brun-l);font-weight:400}
+    .form-row input[type=file]{padding:8px 10px;font-size:13px}
+    dialog#media-dlg{border:none;border-radius:18px;padding:22px;width:min(560px,94vw);max-height:90vh;overflow:auto;box-shadow:0 24px 60px rgba(61,31,0,.25)}
+    dialog#media-dlg::backdrop{background:rgba(43,26,14,.45)}
   </style>
   <!-- WQ-SEO-INJECT : SEO social, icônes, consentement, anti-spam (ajout auto) -->
   <link rel="canonical" href="https://www.waqqti.com/admin"/>
@@ -204,7 +221,21 @@
           <div id="new-cats" style="display:flex;flex-wrap:wrap;gap:8px">—</div>
         </div>
 
-        <button type="submit" class="btn" style="width:100%">Créer le salon</button>
+        <div class="form-row">
+          <label>Logo du salon <span class="md-hint">(facultatif · le gérant pourra le changer dans Paramètres)</span></label>
+          <div class="md-row">
+            <div class="md-logo" id="new-logo-pv">🖼</div>
+            <input type="file" id="new-logo" accept="image/*" style="flex:1;min-width:180px">
+          </div>
+        </div>
+
+        <div class="form-row">
+          <label>Photos du salon <span class="md-hint" id="new-photos-max">(facultatif · 15 max en essai, 5 en Solo · la 1re s'affiche en premier)</span></label>
+          <input type="file" id="new-photos" accept="image/*" multiple>
+          <div class="md-grid" id="new-photos-grid"></div>
+        </div>
+
+        <button type="submit" class="btn" style="width:100%" id="create-btn">Créer le salon</button>
       </form>
 
       <div class="link-output" id="result-link"></div>
@@ -243,6 +274,25 @@
 
   </div>
 </div>
+
+<dialog id="media-dlg" aria-labelledby="media-dlg-titre">
+  <h2 id="media-dlg-titre" style="margin-bottom:4px">🖼 Logo & photos</h2>
+  <p class="md-hint" id="media-dlg-salon" style="margin-bottom:14px"></p>
+  <div class="form-row">
+    <label>Logo</label>
+    <div class="md-row">
+      <div class="md-logo" id="md-logo-pv">🖼</div>
+      <input type="file" id="md-logo" accept="image/*" style="flex:1;min-width:180px">
+    </div>
+  </div>
+  <div class="form-row">
+    <label>Photos <span class="md-hint" id="md-compte"></span></label>
+    <input type="file" id="md-photos" accept="image/*" multiple>
+    <div class="md-grid" id="md-grid"></div>
+  </div>
+  <div class="md-hint" id="md-status" style="min-height:18px;margin-bottom:10px"></div>
+  <button type="button" class="btn" style="width:100%" onclick="document.getElementById('media-dlg').close()">Fermer</button>
+</dialog>
 
 <script>
 let allSalons = [];
@@ -325,6 +375,34 @@ document.getElementById('create-form').addEventListener('submit', async e => {
   alert.className = 'alert show success';
   alert.textContent = '✅ Salon créé avec succès !';
 
+  // Logo + photos choisis dans le formulaire
+  let mediasMsg = '';
+  if (NEW_MEDIA.logo || NEW_MEDIA.photos.length) {
+    const btn = document.getElementById('create-btn');
+    btn.disabled = true; btn.textContent = '⏳ Envoi des photos…';
+    const maj = {}, erreurs = [];
+    if (NEW_MEDIA.logo) {
+      const r = await WAQQTI.uploadImage(data.id, 'logo', NEW_MEDIA.logo);
+      if (r.ok) maj.logo_url = r.url; else erreurs.push('logo : ' + r.error);
+    }
+    const lim = WAQQTI.formule(data).photos;
+    const urls = [];
+    for (const f of NEW_MEDIA.photos.slice(0, lim)) {
+      const r = await WAQQTI.uploadImage(data.id, 'galerie', f);
+      if (r.ok) urls.push(r.url); else erreurs.push(f.name + ' : ' + r.error);
+    }
+    if (urls.length) maj.photos = urls;
+    if (Object.keys(maj).length) {
+      const u = await WAQQTI.supabase.from('salons').update(maj).eq('id', data.id);
+      if (u.error) erreurs.push(u.error.message);
+    }
+    btn.disabled = false; btn.textContent = 'Créer le salon';
+    const ok = (maj.logo_url ? 'logo' : '') + (maj.logo_url && urls.length ? ' + ' : '') + (urls.length ? urls.length + ' photo(s)' : '');
+    mediasMsg = (ok ? `<br><br>✅ <b>${esc(ok)}</b> ajouté(s) au salon.` : '') +
+      (NEW_MEDIA.photos.length > lim ? `<br><span style="color:var(--brun-l)">ℹ️ Formule ${esc(WAQQTI.formule(data).nom)} : ${lim} photos max, les suivantes n'ont pas été envoyées.</span>` : '') +
+      (erreurs.length ? `<br><b style="color:#C03">⚠️ Envoi incomplet :</b> ${esc(erreurs.join(' · '))}<br>→ Réessaie avec <b>🖼 Logo & photos</b> sur le salon.` : '');
+  }
+
   // Compte gérant
   let gerantMsg = '';
   let compteTxt = '';
@@ -373,7 +451,7 @@ document.getElementById('create-form').addEventListener('submit', async e => {
       <button type="button" class="wa-copy" id="wa-copy">📋 Copier le message</button>
       ${waNum ? `<a class="wa-open" href="https://wa.me/${waNum}?text=${encodeURIComponent(waTxt)}" target="_blank" rel="noopener">💬 Ouvrir dans WhatsApp</a>` : ''}
     </div>
-    ${gerantMsg}
+    ${gerantMsg}${mediasMsg}
   `;
   document.getElementById('wa-copy').addEventListener('click', async (e) => {
     const b = e.currentTarget;
@@ -386,8 +464,147 @@ document.getElementById('create-form').addEventListener('submit', async e => {
   });
 
   document.getElementById('create-form').reset();
+  viderNouveauxMedias();
   renderCats();
   loadSalons();
+});
+
+// ─────────────────────────────────────────────────────────────
+//  LOGO & PHOTOS DU SALON
+//  À la création : fichiers gardés ici (ordre modifiable), envoyés
+//  dans Storage « medias/{id du salon}/… » juste après la création.
+//  Salon existant : bouton « 🖼 Logo & photos » (enregistrement immédiat).
+//  Le gérant retrouve tout dans Paramètres et peut le modifier.
+// ─────────────────────────────────────────────────────────────
+const NEW_MEDIA = { logo: null, photos: [], urls: [] };
+function estImage(f) { return f && (!f.type || f.type.indexOf('image/') === 0); }
+function vignettesHTML(srcs, fn) {
+  return srcs.map((src, i) => `
+    <div class="md-it">
+      <div class="md-ph">
+        <img src="${esc(src)}" alt="Photo ${i + 1}">
+        <span class="md-num">${i === 0 ? '1re' : i + 1}</span>
+        <button type="button" class="md-del" title="Retirer" aria-label="Retirer la photo ${i + 1}" onclick="${fn}Del(${i})">×</button>
+      </div>
+      ${srcs.length > 1 ? `<div class="md-mv">
+        <button type="button" title="Avancer" aria-label="Avancer la photo ${i + 1}" onclick="${fn}Move(${i},-1)" ${i === 0 ? 'disabled' : ''}>←</button>
+        <button type="button" title="Reculer" aria-label="Reculer la photo ${i + 1}" onclick="${fn}Move(${i},1)" ${i === srcs.length - 1 ? 'disabled' : ''}>→</button>
+      </div>` : ''}
+    </div>`).join('');
+}
+function deplacer(arr, i, sens) {
+  const j = i + sens; if (j < 0 || j >= arr.length) return false;
+  const x = arr[i]; arr[i] = arr[j]; arr[j] = x; return true;
+}
+function limitePhotosNouveau() {
+  const code = document.getElementById('new-formule').value;
+  // config.js (defer) peut ne pas être encore chargé au premier affichage
+  return window.WAQQTI ? WAQQTI.formule({ formule: code }).photos : (code === 'solo' ? 5 : 15);
+}
+function renderNouvellesPhotos() {
+  const lim = limitePhotosNouveau();
+  const n = NEW_MEDIA.photos.length;
+  document.getElementById('new-photos-max').textContent =
+    `(facultatif · ${n} / ${lim} · la 1re s'affiche en premier · le gérant pourra les changer dans Paramètres)`;
+  document.getElementById('new-photos-max').style.color = n > lim ? '#C0272E' : '';
+  document.getElementById('new-photos-grid').innerHTML = vignettesHTML(NEW_MEDIA.urls, 'nouvPhoto');
+}
+function nouvPhotoDel(i) { URL.revokeObjectURL(NEW_MEDIA.urls[i]); NEW_MEDIA.photos.splice(i, 1); NEW_MEDIA.urls.splice(i, 1); renderNouvellesPhotos(); }
+function nouvPhotoMove(i, sens) { if (deplacer(NEW_MEDIA.photos, i, sens)) { deplacer(NEW_MEDIA.urls, i, sens); renderNouvellesPhotos(); } }
+function viderNouveauxMedias() {
+  NEW_MEDIA.urls.forEach(u => URL.revokeObjectURL(u));
+  NEW_MEDIA.logo = null; NEW_MEDIA.photos = []; NEW_MEDIA.urls = [];
+  document.getElementById('new-logo-pv').innerHTML = '🖼';
+  renderNouvellesPhotos();
+}
+document.getElementById('new-logo').addEventListener('change', e => {
+  const f = (e.target.files || [])[0];
+  if (f && !estImage(f)) { e.target.value = ''; return; }
+  NEW_MEDIA.logo = f || null;
+  document.getElementById('new-logo-pv').innerHTML = f ? `<img src="${URL.createObjectURL(f)}" alt="Logo">` : '🖼';
+});
+document.getElementById('new-photos').addEventListener('change', e => {
+  Array.from(e.target.files || []).filter(estImage).forEach(f => {
+    NEW_MEDIA.photos.push(f); NEW_MEDIA.urls.push(URL.createObjectURL(f));
+  });
+  e.target.value = ''; // permet d'en ajouter d'autres ensuite
+  renderNouvellesPhotos();
+});
+document.getElementById('new-formule').addEventListener('change', renderNouvellesPhotos);
+renderNouvellesPhotos();
+document.addEventListener('DOMContentLoaded', renderNouvellesPhotos);
+
+// ── Salon existant ──
+let MD_SALON = null, MD_BUSY = false;
+function mdStatut(txt, err) { const el = document.getElementById('md-status'); el.textContent = txt || ''; el.style.color = err ? '#C0272E' : ''; }
+function photosDe(s) {
+  let p = s.photos;
+  if (typeof p === 'string') { try { p = JSON.parse(p); } catch (_) { p = []; } }
+  return Array.isArray(p) ? p.filter(Boolean) : [];
+}
+function renderMedias() {
+  const s = MD_SALON, pics = photosDe(s), lim = WAQQTI.formule(s).photos;
+  document.getElementById('media-dlg-salon').textContent = s.nom + ' · formule ' + WAQQTI.formule(s).nom;
+  document.getElementById('md-logo-pv').innerHTML = s.logo_url ? `<img src="${esc(s.logo_url)}" alt="Logo">` : '🖼';
+  document.getElementById('md-compte').textContent = `(${pics.length} / ${lim} · la 1re s'affiche en premier)`;
+  document.getElementById('md-photos').disabled = pics.length >= lim;
+  document.getElementById('md-grid').innerHTML = vignettesHTML(pics, 'mdPhoto');
+}
+function ouvrirMedias(id) {
+  MD_SALON = Object.assign({}, salonDe(id));
+  if (!MD_SALON.id) return;
+  mdStatut('');
+  renderMedias();
+  document.getElementById('media-dlg').showModal();
+}
+async function mdEnregistrer(maj, okTxt) {
+  MD_BUSY = true;
+  const { data, error } = await WAQQTI.supabase.from('salons').update(maj).eq('id', MD_SALON.id).select().single();
+  MD_BUSY = false;
+  if (error) { mdStatut('❌ ' + error.message, true); renderMedias(); return false; }
+  MD_SALON = data;
+  const k = allSalons.findIndex(x => x.id === data.id); if (k >= 0) allSalons[k] = data;
+  renderMedias(); mdStatut(okTxt);
+  return true;
+}
+async function mdPhotoMove(i, sens) {
+  if (MD_BUSY) return;
+  const pics = photosDe(MD_SALON);
+  if (!deplacer(pics, i, sens)) return;
+  MD_SALON.photos = pics; renderMedias(); // affichage immédiat
+  await mdEnregistrer({ photos: pics }, '✓ Ordre enregistré');
+}
+async function mdPhotoDel(i) {
+  if (MD_BUSY || !confirm('Retirer cette photo du salon ?')) return;
+  const pics = photosDe(MD_SALON); pics.splice(i, 1);
+  await mdEnregistrer({ photos: pics }, '✓ Photo retirée');
+}
+document.getElementById('md-logo').addEventListener('change', async e => {
+  const f = (e.target.files || [])[0]; e.target.value = '';
+  if (!f || !estImage(f) || MD_BUSY) return;
+  MD_BUSY = true; mdStatut('⏳ Envoi du logo…');
+  const r = await WAQQTI.uploadImage(MD_SALON.id, 'logo', f);
+  MD_BUSY = false;
+  if (!r.ok) { mdStatut('❌ ' + r.error, true); return; }
+  await mdEnregistrer({ logo_url: r.url }, '✓ Logo enregistré');
+});
+document.getElementById('md-photos').addEventListener('change', async e => {
+  const files = Array.from(e.target.files || []).filter(estImage); e.target.value = '';
+  if (!files.length || MD_BUSY) return;
+  const pics = photosDe(MD_SALON), place = WAQQTI.formule(MD_SALON).photos - pics.length;
+  if (place <= 0) { mdStatut('Limite de la formule atteinte.', true); return; }
+  MD_BUSY = true;
+  const erreurs = [];
+  const aEnvoyer = files.slice(0, place);
+  for (let k = 0; k < aEnvoyer.length; k++) {
+    mdStatut(`⏳ Envoi ${k + 1} / ${aEnvoyer.length}…`);
+    const r = await WAQQTI.uploadImage(MD_SALON.id, 'galerie', aEnvoyer[k]);
+    if (r.ok) pics.push(r.url); else erreurs.push(aEnvoyer[k].name + ' : ' + r.error);
+  }
+  MD_BUSY = false;
+  const ok = await mdEnregistrer({ photos: pics }, '✓ Photos ajoutées');
+  if (ok && (erreurs.length || files.length > place))
+    mdStatut((erreurs.length ? '⚠️ ' + erreurs.join(' · ') + ' ' : '') + (files.length > place ? `(limite : ${files.length - place} photo(s) non envoyée(s))` : ''), true);
 });
 
 // CHARGER LES SALONS
@@ -520,6 +737,7 @@ function renderSalons(salons) {
           <button class="icon-btn" onclick="copyLink('${s.id}')">📋 Lien</button>
           <button class="icon-btn" onclick="changeFormule('${s.id}', '${F.code}')">⚡ Formule</button>
           <button class="icon-btn" onclick="changerCategories('${s.id}')">🏷 Catégories</button>
+          <button class="icon-btn" onclick="ouvrirMedias('${s.id}')">🖼 Logo & photos</button>
           <button class="icon-btn" onclick="enregistrerPaiement('${s.id}')">💰 Paiement</button>
           <button class="icon-btn" onclick="basculerFondateur('${s.id}', ${!!s.fondateur})">${s.fondateur ? '☆ Retirer fondateur' : '⭐ Fondateur'}</button>
           <button class="icon-btn" onclick="renouvelerEssai('${s.id}')">♻️ Essai +30j</button>
