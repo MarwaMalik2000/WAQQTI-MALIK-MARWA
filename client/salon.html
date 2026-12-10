@@ -10,7 +10,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Amiri:wght@700&family=Tajawal:wght@400;500;700&display=swap" rel="stylesheet"/>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.0/dist/umd/supabase.js"></script>
   <!-- Moteur de traduction FR / AR (dans le <head>) -->
-  <script src="/assets/i18n.js?v=20261209"></script>
+  <script src="/assets/i18n.js?v=20261210"></script>
   <script src="/assets/config.js?v=20261205" defer></script>
   <style>
     :root {
@@ -1299,7 +1299,7 @@ async function loadPrestations(salonId) {
  
   const step1 = document.querySelector('#step-1 .card');
   if (!prestations || prestations.length === 0) {
-    step1.innerHTML += '<p style="text-align:center; color:var(--brun-l); padding:20px">Aucune prestation disponible. Le salon les ajoute prochainement.</p>';
+    step1.innerHTML += '<p style="text-align:center; color:var(--brun-l); padding:20px">'+T('book.aucune_prestation','Aucune prestation disponible pour le moment. Le salon les ajoute prochainement.')+'</p>';
     return;
   }
  
@@ -1655,8 +1655,9 @@ function generateDates() {
   const datesRow = document.getElementById('dates-row');
   datesRow.innerHTML = '';
   const today = new Date();
-  const days = ['Dim','Lun','Mar','Mer','Jeu','Ven','Sam'];
-  const months = ['Jan','Fév','Mar','Avr','Mai','Juin','Juil','Août','Sep','Oct','Nov','Déc'];
+  // Jours / mois dans la langue de la page (WQ = assets/i18n.js)
+  const days = [0,1,2,3,4,5,6].map(function(i){ return (window.WQ && WQ.jourCourt) ? WQ.jourCourt(new Date(2026,1,1+i)) : ['Dim','Lun','Mar','Mer','Jeu','Ven','Sam'][i]; });
+  const months = [0,1,2,3,4,5,6,7,8,9,10,11].map(function(m){ return (window.WQ && WQ.moisNom) ? WQ.moisNom(m) : ['Jan','Fév','Mar','Avr','Mai','Juin','Juil','Août','Sep','Oct','Nov','Déc'][m]; });
  
   const s0 = reservation.salon || {};
   const fermes = s0.jours_fermes || [];
@@ -1682,8 +1683,8 @@ function generateDates() {
 async function selectDate(card, date) {
   document.querySelectorAll('.date-card').forEach(c => c.classList.remove('selected'));
   card.classList.add('selected');
-  const days = ['dimanche','lundi','mardi','mercredi','jeudi','vendredi','samedi'];
-  const months = ['janvier','février','mars','avril','mai','juin','juillet','août','septembre','octobre','novembre','décembre'];
+  const days = [0,1,2,3,4,5,6].map(function(i){ return (window.WQ && WQ.jourLong) ? WQ.jourLong(new Date(2026,1,1+i)) : ['dimanche','lundi','mardi','mercredi','jeudi','vendredi','samedi'][i]; });
+  const months = [0,1,2,3,4,5,6,7,8,9,10,11].map(function(m){ return (window.WQ && WQ.moisNom) ? WQ.moisNom(m) : ['janvier','février','mars','avril','mai','juin','juillet','août','septembre','octobre','novembre','décembre'][m]; });
   // Date LOCALE (pas UTC) : évite tout décalage de jour
   reservation.date = date.getFullYear()+'-'+String(date.getMonth()+1).padStart(2,'0')+'-'+String(date.getDate()).padStart(2,'0');
   reservation.dateLabel = `${days[date.getDay()]} ${date.getDate()} ${months[date.getMonth()]}`;
@@ -1704,7 +1705,7 @@ async function generateSlots() {
   document.getElementById('slots-section').style.display = 'block';
   const morning = document.getElementById('slots-morning');
   const afternoon = document.getElementById('slots-afternoon');
-  morning.innerHTML = '<div style="grid-column:span 4; color:var(--brun-l); font-size:12px">Chargement...</div>';
+  morning.innerHTML = '<div style="grid-column:span 4; color:var(--brun-l); font-size:12px">'+T('common.chargement','Chargement…')+'</div>';
   afternoon.innerHTML = '';
  
   // Charger les RDV existants pour cette date
@@ -1759,7 +1760,7 @@ async function generateSlots() {
   if (morning.previousElementSibling) morning.previousElementSibling.style.display = morningSlots.length ? '' : 'none';
   if (afternoon.previousElementSibling) afternoon.previousElementSibling.style.display = afternoonSlots.length ? '' : 'none';
   if (!allSlots.length) {
-    morning.innerHTML = '<div style="grid-column:1/-1;color:var(--brun-l);font-size:13px">Aucun créneau disponible ce jour.</div>';
+    morning.innerHTML = '<div style="grid-column:1/-1;color:var(--brun-l);font-size:13px">'+T('book.aucun_creneau','Aucun créneau disponible ce jour.')+'</div>';
     afternoon.innerHTML = '';
     if (morning.previousElementSibling) morning.previousElementSibling.style.display = 'none';
     return;
@@ -1809,7 +1810,7 @@ function selectSlot(btn, slot) {
   document.querySelectorAll('.slot-btn').forEach(s => s.classList.remove('selected'));
   btn.classList.add('selected');
   reservation.heure = slot;
-  document.getElementById('recap-label').textContent = `${reservation.dateLabel} à ${slot}`;
+  document.getElementById('recap-label').textContent = reservation.dateLabel + T('book.a_heure',' à ') + slot;
   document.getElementById('recap-value').textContent =
     `${reservation.prestation}${reservation.employeNom ? ' · ' + reservation.employeNom : ''}`;
   document.getElementById('btn-next').disabled = false;

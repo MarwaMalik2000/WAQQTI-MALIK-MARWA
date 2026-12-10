@@ -7,7 +7,7 @@
   <link rel="icon" href="/assets/logo.svg"/>
   <meta name="theme-color" content="#F68423"/>
   <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600;700&family=DM+Sans:wght@300;400;500;600&family=Amiri:wght@700&family=Tajawal:wght@400;500;700&display=swap" rel="stylesheet"/>
-  <script src="assets/i18n.js?v=20261209"></script>
+  <script src="assets/i18n.js?v=20261210"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.0/dist/umd/supabase.js"></script>
   <script src="assets/config.js?v=20261205" defer></script>
   <style>
@@ -117,48 +117,48 @@
 
     <div class="signup-only hidden">
       <div class="grid2">
-        <div class="field"><label>Prénom</label><input type="text" id="prenom" placeholder="Amina"/></div>
-        <div class="field"><label>Nom</label><input type="text" id="nom" placeholder="Kaci"/></div>
+        <div class="field"><label data-i18n="cl.prenom">Prénom</label><input type="text" id="prenom" placeholder="Amina"/></div>
+        <div class="field"><label data-i18n="cl.nom">Nom</label><input type="text" id="nom" placeholder="Kaci"/></div>
       </div>
     </div>
-    <div class="field"><label>Email</label><input type="email" id="email" required placeholder="vous@exemple.dz"/></div>
-    <div class="field"><label>Mot de passe</label><input type="password" id="password" required placeholder="••••••••"/></div>
+    <div class="field"><label data-i18n="cl.email">Email</label><input type="email" id="email" required placeholder="vous@exemple.dz"/></div>
+    <div class="field"><label data-i18n="cl.mdp">Mot de passe</label><input type="password" id="password" required placeholder="••••••••"/></div>
     <div class="signup-only hidden">
-      <div class="field"><label>Confirmer le mot de passe</label><input type="password" id="confirm" placeholder="••••••••"/></div>
+      <div class="field"><label data-i18n="cl.mdp_confirm">Confirmer le mot de passe</label><input type="password" id="confirm" placeholder="••••••••"/></div>
     </div>
 
-    <button type="submit" class="btn" id="submit">Se connecter</button>
+    <button type="submit" class="btn" id="submit" data-i18n="cl.se_connecter">Se connecter</button>
     <div class="err" id="err"></div>
     <div id="forgot-wrap" style="text-align:center;margin-top:8px">
-      <a href="#" id="forgot" style="color:var(--brun-l);font-size:13px;text-decoration:none">Mot de passe oublié ?</a>
+      <a href="#" id="forgot" style="color:var(--brun-l);font-size:13px;text-decoration:none" data-i18n="cl.oublie">Mot de passe oublié ?</a>
     </div>
-    <div class="toggle"><span id="toggle-txt">Pas encore de compte ?</span>
-      <a href="#" id="toggle">Créer un compte</a></div>
+    <div class="toggle"><span id="toggle-txt" data-i18n="cl.pas_compte">Pas encore de compte ?</span>
+      <a href="#" id="toggle" data-i18n="cl.creer_compte">Créer un compte</a></div>
     <a class="home" href="/" data-i18n="auth.retour_accueil">← Retour à l'accueil</a>
   </form>
 
   <!-- Écran connecté -->
   <div class="card hidden" id="account">
     <div class="big" id="ac-init">?</div>
-    <h2 id="ac-name">Bienvenue</h2>
+    <h2 id="ac-name" data-i18n="cl.bienvenue">Bienvenue</h2>
     <div class="em" id="ac-email"></div>
-    <button class="btn" id="btn-histo" style="width:100%;margin:16px 0 6px">📅 Mes réservations</button>
+    <button class="btn" id="btn-histo" style="width:100%;margin:16px 0 6px" data-i18n="cl.mes_resa">📅 Mes réservations</button>
     <div id="mes-resa" class="hidden" style="text-align:left;margin:6px 0 16px"></div>
-    <a class="btn" href="/annuaire" style="display:block;text-align:center;margin:12px 0">Trouver un salon →</a>
-    <button class="btn btn-google" id="btn-logout">Se déconnecter</button>
+    <a class="btn" href="/annuaire" style="display:block;text-align:center;margin:12px 0" data-i18n="cl.trouver_salon">Trouver un salon →</a>
+    <button class="btn btn-google" id="btn-logout" data-i18n="cl.deconnexion">Se déconnecter</button>
     <a class="home" href="/" data-i18n="auth.retour_accueil">← Retour à l'accueil</a>
   </div>
 
   <!-- Écran « email de confirmation envoyé » -->
   <div class="card hidden" id="confirm-sent" style="text-align:center">
     <div class="big" style="background:var(--cream);color:var(--or);font-size:34px">📧</div>
-    <h2 style="font-family:'Cormorant Garamond',serif;font-size:26px;margin-bottom:8px">Vérifiez votre boîte mail</h2>
+    <h2 style="font-family:'Cormorant Garamond',serif;font-size:26px;margin-bottom:8px" data-i18n="cl.verif_titre">Vérifiez votre boîte mail</h2>
     <p style="color:var(--brun-l);font-size:14px;line-height:1.6;margin-bottom:6px">
-      Un email de confirmation a été envoyé à<br><b id="cs-email" style="color:var(--brun)"></b>.</p>
+      <span data-i18n="cl.verif_envoye">Un email de confirmation a été envoyé à</span><br><b id="cs-email" dir="ltr" style="color:var(--brun)"></b>.</p>
     <p style="color:var(--brun-l);font-size:14px;line-height:1.6;margin-bottom:20px">
-      Cliquez sur le lien dans l'email pour activer votre compte, puis revenez vous connecter.</p>
-    <button class="btn" id="cs-resend" style="display:block;width:100%;margin-bottom:10px">Renvoyer l'email</button>
-    <button class="btn btn-google" id="cs-back" style="width:100%">Retour à la connexion</button>
+      <span data-i18n="cl.verif_cliquer">Cliquez sur le lien dans l'email pour activer votre compte, puis revenez vous connecter.</span></p>
+    <button class="btn" id="cs-resend" style="display:block;width:100%;margin-bottom:10px" data-i18n="cl.renvoyer">Renvoyer l'email</button>
+    <button class="btn btn-google" id="cs-back" style="width:100%" data-i18n="cl.retour_connexion">Retour à la connexion</button>
     <div id="cs-status" style="font-size:13px;margin-top:12px;min-height:16px"></div>
     <a class="home" href="/" data-i18n="auth.retour_accueil">← Retour à l'accueil</a>
   </div>
@@ -167,6 +167,21 @@
 function sb(){ return window.WAQQTI && window.WAQQTI.supabase; }
 function esc(s){ return String(s==null?'':s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];}); }
 var SIGNUP=false;
+function t(k,fb){ if(window.WQ&&WQ.t){ var v=WQ.t(k); if(v&&v!==k) return v; } return fb; }
+// Pose le texte ET la clé : un changement de langue garde le bon libellé
+function setTxt(id,k,fb){ var el=document.getElementById(id); if(!el) return; el.setAttribute('data-i18n',k); el.textContent=t(k,fb); }
+// Messages Supabase Auth (anglais) → texte clair FR/AR
+function authErr(e){
+  var m=String((e&&e.message)||e||'');
+  if(/invalid login credentials|invalid.*(password|credentials)/i.test(m)) return t('cl.err_identifiants','Email ou mot de passe incorrect.');
+  if(/already (registered|exists)|user already/i.test(m)) return t('cl.err_existe','Un compte existe déjà avec cet email. Connectez-vous.');
+  if(/invalid.*email|email.*invalid|unable to validate email/i.test(m)) return t('cl.err_email','Adresse email invalide.');
+  if(/rate limit|too many|security purposes|seconds/i.test(m)) return t('cl.err_limite','Trop de tentatives. Réessayez dans quelques minutes.');
+  if(/password.*(weak|short|least|characters)|weak password/i.test(m)) return t('cl.err_mdp_faible','Mot de passe trop simple : choisissez-en un plus long, avec lettres et chiffres.');
+  if(/failed to fetch|network|load failed/i.test(m)) return t('cl.err_reseau','Pas de connexion internet. Vérifiez le réseau et réessayez.');
+  console.error(m);
+  return t('cl.err_generique','Une erreur est survenue. Réessayez dans un instant.');
+}
 
 // Historique des réservations du client connecté
 async function showMesReservations(uid){
@@ -176,13 +191,13 @@ async function showMesReservations(uid){
     .eq('client_user_id',uid).order('date_rdv',{ascending:false}).limit(100);
   if(r.error || !r.data || !r.data.length){ host.innerHTML=''; return; }
   function stLabel(x){
-    if(x.statut==='annule') return '<span style="color:var(--red)">Annulé</span>';
-    if(x.statut==='termine') return '<span style="color:var(--brun-l)">Terminé</span>';
-    if(x.acompte_statut==='en_attente') return '<span style="color:var(--or-dk)">'+(x.justificatif_url?'Reçu envoyé · en vérification':'En attente d\'acompte')+'</span>';
-    if(x.acompte_statut==='refuse') return '<span style="color:var(--red)">Acompte refusé</span>';
-    if(x.statut==='en_attente') return '<span style="color:var(--or-dk)">En attente d\'acompte</span>';
+    if(x.statut==='annule') return '<span style="color:var(--red)">'+t('cl.st_annule','Annulé')+'</span>';
+    if(x.statut==='termine') return '<span style="color:var(--brun-l)">'+t('cl.st_termine','Terminé')+'</span>';
+    if(x.acompte_statut==='en_attente') return '<span style="color:var(--or-dk)">'+(x.justificatif_url?t('cl.st_recu','Reçu envoyé · en vérification'):t('cl.st_attente','En attente d\'acompte'))+'</span>';
+    if(x.acompte_statut==='refuse') return '<span style="color:var(--red)">'+t('cl.st_refuse','Acompte refusé')+'</span>';
+    if(x.statut==='en_attente') return '<span style="color:var(--or-dk)">'+t('cl.st_attente','En attente d\'acompte')+'</span>';
     if(x.statut!=='confirme') return '<span style="color:var(--brun-l)">'+esc(x.statut||'')+'</span>';
-    return '<span style="color:var(--green)">Confirmé ✓</span>';
+    return '<span style="color:var(--green)">'+t('cl.st_confirme','Confirmé ✓')+'</span>';
   }
   function ligne(x){
     var d=new Date(x.date_rdv);
@@ -190,9 +205,9 @@ async function showMesReservations(uid){
     var slug=x.salons&&x.salons.slug;
     return '<div style="border:1.5px solid var(--cream2);border-radius:12px;padding:10px 12px;margin-bottom:8px;font-size:13px">'+
       '<div style="font-weight:600">'+esc(x.prestation_nom||'')+(salonNom?' · '+esc(salonNom):'')+'</div>'+
-      '<div style="color:var(--brun-l)" dir="ltr">'+d.toLocaleDateString('fr-FR')+' · '+d.toTimeString().slice(0,5)+'</div>'+
+      '<div style="color:var(--brun-l)" dir="ltr">'+d.toLocaleDateString('fr-FR',{timeZone:'Africa/Algiers'})+' · '+d.toLocaleTimeString('fr-FR',{timeZone:'Africa/Algiers',hour:'2-digit',minute:'2-digit'})+'</div>'+
       '<div style="margin-top:3px">'+stLabel(x)+'</div>'+
-      (slug?'<a href="/salon/'+encodeURIComponent(slug)+'" style="color:var(--or);font-size:12px;text-decoration:none;font-weight:600">Revoir le salon →</a>':'')+
+      (slug?'<a href="/salon/'+encodeURIComponent(slug)+'" style="color:var(--or);font-size:12px;text-decoration:none;font-weight:600">'+t('cl.revoir_salon','Revoir le salon →')+'</a>':'')+
       '</div>';
   }
   var now=new Date();
@@ -200,10 +215,10 @@ async function showMesReservations(uid){
                    .sort(function(a,b){ return new Date(a.date_rdv)-new Date(b.date_rdv); });
   var passes=r.data.filter(function(x){ return x.statut==='annule' || new Date(x.date_rdv)<now; });
   var html='';
-  html+='<div style="font-weight:700;font-size:15px;margin:4px 0 8px">📅 À venir'+(avenir.length?' ('+avenir.length+')':'')+'</div>';
-  html+= avenir.length ? avenir.map(ligne).join('') : '<div style="color:var(--brun-l);font-size:13px;margin-bottom:10px">Aucun rendez-vous à venir.</div>';
+  html+='<div style="font-weight:700;font-size:15px;margin:4px 0 8px">📅 '+t('cl.a_venir','À venir')+(avenir.length?' ('+avenir.length+')':'')+'</div>';
+  html+= avenir.length ? avenir.map(ligne).join('') : '<div style="color:var(--brun-l);font-size:13px;margin-bottom:10px">'+t('cl.aucun_avenir','Aucun rendez-vous à venir.')+'</div>';
   if(passes.length){
-    html+='<div style="font-weight:700;font-size:15px;margin:14px 0 8px">🕓 Historique</div>'+passes.map(ligne).join('');
+    html+='<div style="font-weight:700;font-size:15px;margin:14px 0 8px">🕓 '+t('cl.historique','Historique')+'</div>'+passes.map(ligne).join('');
   }
   host.innerHTML=html;
 }
@@ -212,10 +227,8 @@ function toggleMode(){
   SIGNUP=!SIGNUP;
   document.querySelectorAll('.signup-only').forEach(function(el){ el.classList.toggle('hidden',!SIGNUP); });
   document.getElementById('forgot-wrap').classList.toggle('hidden', SIGNUP);
-  document.getElementById('submit').textContent = SIGNUP?'Créer mon compte':'Se connecter';
-  document.getElementById('sub').textContent = SIGNUP?'Créer un compte client':'Espace client Waqqti';
-  document.getElementById('toggle-txt').textContent = SIGNUP?'Déjà un compte ?':'Pas encore de compte ?';
-  document.getElementById('toggle').textContent = SIGNUP?'Se connecter':'Créer un compte';
+  if(SIGNUP){ setTxt('submit','cl.creer_mon_compte','Créer mon compte'); setTxt('sub','cl.creer_compte_client','Créer un compte client'); setTxt('toggle-txt','cl.deja_compte','Déjà un compte ?'); setTxt('toggle','cl.se_connecter','Se connecter'); }
+  else { setTxt('submit','cl.se_connecter','Se connecter'); setTxt('sub','auth.client','Espace client Waqqti'); setTxt('toggle-txt','cl.pas_compte','Pas encore de compte ?'); setTxt('toggle','cl.creer_compte','Créer un compte'); }
   document.getElementById('err').textContent='';
 }
 
@@ -229,7 +242,7 @@ async function showAccount(user){
   var nom=(prof&&prof.nom)|| (user.user_metadata&&user.user_metadata.nom) || '';
   var label=(prenom+' '+nom).trim() || user.email;
   document.getElementById('ac-init').textContent=(label.charAt(0)||'?').toUpperCase();
-  document.getElementById('ac-name').textContent='Bonjour '+(prenom||label)+' 👋';
+  var acn=document.getElementById('ac-name'); acn.removeAttribute('data-i18n'); acn.textContent=t('cl.bonjour','Bonjour')+' '+(prenom||label)+' 👋';
   document.getElementById('ac-email').textContent=user.email;
   // Historique masqué par défaut, chargé au clic
   var bh=document.getElementById('btn-histo'); var loaded=false;
@@ -238,8 +251,8 @@ async function showAccount(user){
     if(box.classList.contains('hidden')){
       box.classList.remove('hidden');
       if(!loaded){ showMesReservations(user.id); loaded=true; }
-      bh.textContent='📅 Masquer mes réservations';
-    } else { box.classList.add('hidden'); bh.textContent='📅 Mes réservations'; }
+      setTxt('btn-histo','cl.masquer_resa','📅 Masquer mes réservations');
+    } else { box.classList.add('hidden'); setTxt('btn-histo','cl.mes_resa','📅 Mes réservations'); }
   };
 }
 
@@ -253,22 +266,22 @@ async function onSubmit(e){
     var confirm=document.getElementById('confirm').value;
     var nom=document.getElementById('nom').value.trim();
     var prenom=document.getElementById('prenom').value.trim();
-    if(password.length<6){ err.textContent='Mot de passe : 6 caractères minimum'; return; }
-    if(password!==confirm){ err.textContent='Les mots de passe ne correspondent pas'; return; }
-    btn.disabled=true; btn.textContent='Création…';
+    if(password.length<6){ err.textContent=t('cl.mdp_court','Mot de passe : 6 caractères minimum.'); return; }
+    if(password!==confirm){ err.textContent=t('cl.mdp_diff','Les mots de passe ne correspondent pas.'); return; }
+    btn.disabled=true; btn.textContent=t('cl.creation','Création…');
     var s=await WAQQTI.inscriptionEmail(email,password,{nom:nom,prenom:prenom});
-    btn.disabled=false; btn.textContent='Créer mon compte';
-    if(s.error){ err.textContent=s.error.message; return; }
+    btn.disabled=false; btn.textContent=t('cl.creer_mon_compte','Créer mon compte');
+    if(s.error){ err.textContent=authErr(s.error); return; }
     if(s.data && s.data.session){ showAccount(s.data.user); }
     else { showConfirmSent(email); }        // email à confirmer → page dédiée
   } else {
-    btn.disabled=true; btn.textContent='Connexion…';
+    btn.disabled=true; btn.textContent=t('cl.connexion_en_cours','Connexion…');
     var l=await sb().auth.signInWithPassword({email:email,password:password});
-    btn.disabled=false; btn.textContent='Se connecter';
+    btn.disabled=false; btn.textContent=t('cl.se_connecter','Se connecter');
     if(l.error){
       // Email pas encore confirmé → renvoyer vers la page de confirmation
       if(/not confirmed|confirm/i.test(l.error.message||'')){ showConfirmSent(email); return; }
-      err.textContent=l.error.message; return;
+      err.textContent=authErr(l.error); return;
     }
     showAccount(l.data.user);
   }
@@ -279,15 +292,15 @@ async function forgotPassword(e){
   if(e) e.preventDefault();
   var err=document.getElementById('err');
   var email=document.getElementById('email').value.trim();
-  if(!email){ err.style.color='var(--red)'; err.textContent='Entrez d\'abord votre email ci-dessus.'; return; }
-  var link=document.getElementById('forgot'); link.textContent='Envoi…';
+  if(!email){ err.style.color='var(--red)'; err.textContent=t('cl.email_dabord','Entrez d\'abord votre email ci-dessus.'); return; }
+  var link=document.getElementById('forgot'); link.textContent=t('cl.envoi','Envoi…');
   var r=await sb().auth.resetPasswordForEmail(email, {
     redirectTo: window.location.origin + '/reset'
   });
-  link.textContent='Mot de passe oublié ?';
-  if(r.error){ err.style.color='var(--red)'; err.textContent='❌ '+r.error.message; return; }
+  link.textContent=t('cl.oublie','Mot de passe oublié ?');
+  if(r.error){ err.style.color='var(--red)'; err.textContent='❌ '+authErr(r.error); return; }
   err.style.color='var(--green)';
-  err.textContent='✅ Email de réinitialisation envoyé à '+email+'. Vérifiez votre boîte (et les spams).';
+  err.textContent=t('cl.reset_envoye','✅ Lien de réinitialisation envoyé à {email}. Vérifiez votre boîte (et les spams).').replace('{email}',email);
 }
 
 // Affiche l'écran « email de confirmation envoyé »
@@ -304,11 +317,11 @@ function showConfirmSent(email){
 async function resendConfirmation(){
   var st=document.getElementById('cs-status');
   var btn=document.getElementById('cs-resend');
-  btn.disabled=true; btn.textContent='Envoi…';
+  btn.disabled=true; btn.textContent=t('cl.envoi','Envoi…');
   var r=await sb().auth.resend({ type:'signup', email:PENDING_EMAIL });
-  btn.disabled=false; btn.textContent='Renvoyer l\'email';
-  if(r.error){ st.style.color='var(--red)'; st.textContent='❌ '+r.error.message; }
-  else { st.style.color='var(--green)'; st.textContent='✅ Email renvoyé. Pensez à vérifier vos spams.'; }
+  btn.disabled=false; btn.textContent=t('cl.renvoyer','Renvoyer l\'email');
+  if(r.error){ st.style.color='var(--red)'; st.textContent='❌ '+authErr(r.error); }
+  else { st.style.color='var(--green)'; st.textContent=t('cl.renvoye','✅ Email renvoyé. Pensez à vérifier vos spams.'); }
 }
 
 function boot(){
