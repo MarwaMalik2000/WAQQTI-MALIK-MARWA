@@ -8,7 +8,7 @@
   <link rel="icon" href="/assets/logo.svg"/>
   <meta name="theme-color" content="#F68423"/>
   <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600;700&family=DM+Sans:wght@300;400;500;600&family=Amiri:wght@700&family=Tajawal:wght@400;500;700&display=swap" rel="stylesheet"/>
-  <script src="assets/i18n.js?v=20261209"></script>
+  <script src="assets/i18n.js?v=20261210"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.0/dist/umd/supabase.js"></script>
   <script src="assets/config.js?v=20261205" defer></script>
   <style>
@@ -167,8 +167,8 @@
       <input type="text" id="q" placeholder="🔍 Nom du salon, ville, adresse…" data-i18n-attr="placeholder:ann.recherche_ph"/>
       <select id="genre" hidden aria-hidden="true" style="padding:13px 14px;border:1.5px solid var(--cream2);border-radius:12px;font-size:15px;font-family:inherit;background:#fff"><option value="" data-i18n="ann.genre_tous">Hommes & Femmes</option><option value="homme" data-i18n="ann.genre_h">Hommes</option><option value="femme" data-i18n="ann.genre_f">Femmes</option></select>
       <select id="cat" style="padding:13px 14px;border:1.5px solid var(--cream2);border-radius:12px;font-size:15px;font-family:inherit;background:#fff"><option value="">Toutes spécialités</option></select>
-      <select id="gamme" style="padding:13px 14px;border:1.5px solid var(--cream2);border-radius:12px;font-size:15px;font-family:inherit;background:#fff"><option value="" data-i18n="ann.prix_tous">Prix</option><option value="1">€ — Éco</option><option value="2">€€ — Moyen</option><option value="3">€€€ — Premium</option></select>
-      <select id="wilaya" style="padding:13px 14px;border:1.5px solid var(--cream2);border-radius:12px;font-size:15px;font-family:inherit;background:#fff"><option value="">Toutes les wilayas</option></select>
+      <select id="gamme" style="padding:13px 14px;border:1.5px solid var(--cream2);border-radius:12px;font-size:15px;font-family:inherit;background:#fff"><option value="" data-i18n="ann.prix_tous">Prix</option><option value="1" data-i18n="ann.gamme1">€ — Éco</option><option value="2" data-i18n="ann.gamme2">€€ — Moyen</option><option value="3" data-i18n="ann.gamme3">€€€ — Premium</option></select>
+      <select id="wilaya" style="padding:13px 14px;border:1.5px solid var(--cream2);border-radius:12px;font-size:15px;font-family:inherit;background:#fff"><option value="" data-i18n="ann.wilayas_toutes">Toutes les wilayas</option></select>
       <button class="btn" id="btn-search" data-i18n="ann.rechercher">Rechercher</button>
       <button class="btn btn-ghost" id="btn-geo" data-i18n="ann.autour">📍 Autour de moi</button>
     </div>
@@ -176,7 +176,7 @@
       <button type="button" data-g="homme" data-i18n="ann.genre_h">Hommes</button>
       <button type="button" data-g="femme" data-i18n="ann.genre_f">Femmes</button>
     </div>
-    <div id="results" class="grid"><div class="empty">Chargement des salons…</div></div>
+    <div id="results" class="grid"><div class="empty" data-i18n="ann.chargement">Chargement des salons…</div></div>
   </div>
  
 <script>
@@ -203,9 +203,9 @@ function peuplerCats(){
  
 function render(list){
   var box=document.getElementById('results');
-  if(!list || !list.length){ box.innerHTML='<div class="empty">Aucun salon trouvé.</div>'; return; }
+  if(!list || !list.length){ box.innerHTML='<div class="empty">'+t('ann.aucun','Aucun salon trouvé.')+'</div>'; return; }
   box.innerHTML=list.map(function(s){
-    var dist = (s.distance!=null) ? '<div class="dist">📍 à '+s.distance.toFixed(1)+' km</div>' : '';
+    var dist = (s.distance!=null) ? '<div class="dist">📍 '+t('ann.distance','à {d} km').replace('{d}','<bdi dir="ltr">'+s.distance.toFixed(1)+'</bdi>')+'</div>' : '';
     var note = (s.nb_avis>0)
       ? '<div class="note">'+stars(s.note_moyenne)+' <b><bdi dir="ltr">'+Number(s.note_moyenne).toFixed(1)+'</bdi></b> <span class="muted">(<bdi dir="ltr">'+s.nb_avis+'</bdi>)</span></div>'
       : '<div class="note muted" style="color:#B79B82">'+esc(newLabel())+'</div>';
@@ -216,13 +216,13 @@ function render(list){
       (s.prix_moyen!=null?'<span class="pill gamme" title="'+esc(Number(s.prix_moyen).toLocaleString('fr'))+' DA">'+gammeSym(s.prix_moyen)+'</span>':'')+
       '<h3>'+esc(s.nom)+'</h3>'+
       note+
-      '<div class="meta">📍 '+esc(s.adresse||s.wilaya||'Algérie')+'</div>'+
+      '<div class="meta">📍 '+esc(s.adresse||s.wilaya||t('ann.algerie','Algérie'))+'</div>'+
       ((s.categories&&s.categories.length)?'<div class="ctags">'+s.categories.slice(0,2).map(function(k){return '<span class="ctag">'+esc(catLabel(k))+'</span>';}).join('')+'</div>':'')+
       (s.description?'<div class="sdesc">'+esc(s.description.length>95?s.description.slice(0,95)+'…':s.description)+'</div>':'')+
       dist+
       '<div class="dispo" id="dispo-'+esc(s.id)+'"></div>'+
-      '<a class="more" href="/salon/'+encodeURIComponent(s.slug)+'#salon-about">'+t('ann.plus_infos','Plus d’informations')+' →</a>'+
-      '<a class="go" href="/salon/'+encodeURIComponent(s.slug)+'">Réserver →</a>'+
+      '<a class="more" href="/salon/'+encodeURIComponent(s.slug)+'#salon-about">'+t('ann.plus_infos','Plus d’informations')+(document.documentElement.dir==='rtl'?' ←':' →')+'</a>'+
+      '<a class="go" href="/salon/'+encodeURIComponent(s.slug)+'">'+t('ann.reserver','Réserver →')+'</a>'+
       '</div>';
   }).join('');
   chargerDispos(list);
@@ -233,39 +233,63 @@ function t(k,fb){ if(window.WQ&&WQ.t){ var v=WQ.t(k); if(v&&v!==k) return v; } r
 function toMin(x){ x=(x||'').slice(0,5); var p=x.split(':'); return (+p[0])*60+(+p[1]); }
 function pad2(n){ return (n<10?'0':'')+n; }
 function jourCourt(d){ if(window.WQ&&WQ.jourCourt) return WQ.jourCourt(d); return ['dim','lun','mar','mer','jeu','ven','sam'][d.getDay()]; }
-function slotsJour(s, dateObj){
+/* Heure d'Algérie (UTC+1, sans changement d'heure) : les créneaux sont ceux du
+   salon, quel que soit le fuseau du visiteur (diaspora, téléphone mal réglé). */
+var ALGER_MS=3600000;
+function algerAujourdhui(offsetJours){
+  var d=new Date(Date.now()+ALGER_MS); d.setUTCHours(0,0,0,0); d.setUTCDate(d.getUTCDate()+(offsetJours||0));
+  return { ymd:d.getUTCFullYear()+'-'+pad2(d.getUTCMonth()+1)+'-'+pad2(d.getUTCDate()), dow:d.getUTCDay(), num:d.getUTCDate(),
+           // Date « locale » au même jour calendaire, pour l'affichage (jourCourt)
+           local:new Date(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()) };
+}
+function algerMinutesMaintenant(){ var d=new Date(Date.now()+ALGER_MS); return d.getUTCHours()*60+d.getUTCMinutes(); }
+function slotsJour(s, jour, estAujourdhui){
   var o=toMin(s.heure_ouverture||'09:00'), c=toMin(s.heure_fermeture||'19:00'), step=s.intervalle_creneaux||30;
   var pds=s.pause_debut?toMin(s.pause_debut):null, pfs=s.pause_fin?toMin(s.pause_fin):null;
-  var now=new Date(), isToday=dateObj.toDateString()===now.toDateString(), nowMin=now.getHours()*60+now.getMinutes();
+  var nowMin=estAujourdhui?algerMinutesMaintenant():-1;
   var out=[];
   for(var m=o;m+step<=c;m+=step){
-    if(pds!=null&&pfs!=null&&m>=pds&&m<pfs) continue;
-    if(isToday&&m<=nowMin+15) continue;
+    if(pds!=null&&pfs!=null&&m<pfs&&m+step>pds) continue;
+    if(estAujourdhui&&m<=nowMin+15) continue;
     out.push(pad2(Math.floor(m/60))+':'+pad2(m%60));
   }
   return out;
 }
 async function dispoSalon(s){
-  var jf=s.jours_fermes||[], res=[], offset=0, open=0;
+  var jf=s.jours_fermes||[], res=[], offset=0, open=0, step=s.intervalle_creneaux||30, cap=Math.max(1,s.nb_sieges||1);
   while(offset<=13 && open<3){
-    var d=new Date(); d.setDate(d.getDate()+offset); offset++;
-    if(jf.indexOf(d.getDay())>=0) continue;
-    if(s.mode_reservation==='journee'){ res.push({d:new Date(d),slots:null}); open++; continue; }
-    var cand=slotsJour(s,d); if(!cand.length) continue;
-    var jourStr=d.getFullYear()+'-'+pad2(d.getMonth()+1)+'-'+pad2(d.getDate());
-    var taken={};
+    var j=algerAujourdhui(offset); offset++;
+    if(jf.indexOf(j.dow)>=0) continue;
+    if(s.ferme_du && j.ymd>=s.ferme_du && j.ymd<=(s.ferme_au||s.ferme_du)) continue;
+    if(s.mode_reservation==='journee'){ res.push({d:j.local,slots:null}); open++; continue; }
+    var cand=slotsJour(s,j,offset===1); if(!cand.length) continue;
+    var pris=[];
     try{
-      var rr=await sb().rpc('get_creneaux_pris',{p_salon_id:s.id,p_jour:jourStr});
-      (rr.data||[]).forEach(function(x){ var tt=new Date(x.date_rdv); var k=pad2(tt.getHours())+':'+pad2(tt.getMinutes()); taken[k]=(taken[k]||0)+1; });
+      var rr=await sb().rpc('get_creneaux_pris',{p_salon_id:s.id,p_jour:j.ymd});
+      pris=(rr.data||[]).map(function(x){ var a=new Date(x.date_rdv).getTime(); return [a, a+(x.duree_minutes||30)*60000]; });
     }catch(e){}
-    var free=cand.filter(function(x){ return (taken[x]||0)<(s.nb_sieges||1); });
-    if(free.length){ res.push({d:new Date(d),slots:free.slice(0,3)}); open++; }
+    // Un créneau est libre s'il reste un siège sur toute sa durée (chevauchements, pas seulement l'heure de début)
+    var free=cand.filter(function(x){
+      var a=new Date(j.ymd+'T'+x+':00+01:00').getTime(), b=a+step*60000;
+      var n=0; for(var k=0;k<pris.length;k++){ if(a<pris[k][1] && b>pris[k][0]) n++; }
+      return n<cap;
+    });
+    if(free.length){ res.push({d:j.local,slots:free.slice(0,3)}); open++; }
   }
   return res;
 }
+/* Cache par salon : filtrer par wilaya / catégorie ne relance plus des dizaines d'appels réseau */
+var DISPO_CACHE={};
+function dispoSalonCache(s){
+  var k=s.id, c=DISPO_CACHE[k];
+  if(c && Date.now()-c.t<120000) return c.p;
+  var p=dispoSalon(s); DISPO_CACHE[k]={t:Date.now(),p:p};
+  p.catch(function(){ delete DISPO_CACHE[k]; });
+  return p;
+}
 function chargerDispos(list){
   for(var i=0;i<list.length && i<25;i++){ (function(s){
-    dispoSalon(s).then(function(res){
+    dispoSalonCache(s).then(function(res){
       var host=document.getElementById('dispo-'+s.id); if(!host) return;
       if(!res.length){ host.innerHTML='<div class="dispo-t" style="color:var(--brun-l)">'+t('ann.dispo_aucune','Pas de créneau proche')+'</div>'; return; }
       host.innerHTML='<div class="dispo-t">'+t('ann.dispo_titre','Prochaines dispos')+'</div>'+res.map(function(r){
@@ -299,9 +323,9 @@ async function trierSelonAdmin(list){
 }
 async function chargerTous(search){
   var box=document.getElementById('results');
-  box.innerHTML='<div class="empty">Recherche…</div>';
+  box.innerHTML='<div class="empty">'+t('ann.recherche','Recherche…')+'</div>';
   var r=await sb().rpc('annuaire_salons',{ p_search: search||null });
-  if(r.error){ box.innerHTML='<div class="empty">Erreur : '+esc(r.error.message)+'</div>'; return; }
+  if(r.error){ console.error(r.error); box.innerHTML='<div class="empty">'+t('ann.erreur','Impossible de charger les salons. Vérifiez votre connexion et réessayez.')+'</div>'; return; }
   ALL_SALONS=await trierSelonAdmin(r.data||[]);
   peuplerWilayas();
   appliquerFiltres();
@@ -311,7 +335,7 @@ function peuplerWilayas(){
   var actuel=sel.value;
   var ws=[]; ALL_SALONS.forEach(function(s){ if(s.wilaya && ws.indexOf(s.wilaya)<0) ws.push(s.wilaya); });
   ws.sort();
-  sel.innerHTML='<option value="">Toutes les wilayas</option>'+ws.map(function(w){return '<option value="'+esc(w)+'">'+esc(w)+'</option>';}).join('');
+  sel.innerHTML='<option value="">'+t('ann.wilayas_toutes','Toutes les wilayas')+'</option>'+ws.map(function(w){return '<option value="'+esc(w)+'">'+esc(w)+'</option>';}).join('');
   sel.value=actuel;
 }
 function appliquerFiltres(){
@@ -331,17 +355,17 @@ function appliquerFiltres(){
  
 async function autourDeMoi(){
   var box=document.getElementById('results');
-  if(!navigator.geolocation){ box.innerHTML='<div class="empty">Géolocalisation indisponible sur cet appareil.</div>'; return; }
-  box.innerHTML='<div class="empty">📍 Localisation en cours…</div>';
+  if(!navigator.geolocation){ box.innerHTML='<div class="empty">'+t('ann.geo_indispo','Géolocalisation indisponible sur cet appareil.')+'</div>'; return; }
+  box.innerHTML='<div class="empty">'+t('ann.geo_encours','📍 Localisation en cours…')+'</div>';
   navigator.geolocation.getCurrentPosition(async function(pos){
     var r=await sb().rpc('salons_proches',{
       p_lat:pos.coords.latitude, p_lng:pos.coords.longitude, p_limit:30 });
-    if(r.error){ box.innerHTML='<div class="empty">Erreur : '+esc(r.error.message)+'</div>'; return; }
+    if(r.error){ console.error(r.error); box.innerHTML='<div class="empty">'+t('ann.erreur','Impossible de charger les salons. Vérifiez votre connexion et réessayez.')+'</div>'; return; }
     if(!r.data || !r.data.length){
-      box.innerHTML='<div class="empty">Aucun salon géolocalisé pour l\'instant près de vous.</div>'; return; }
+      box.innerHTML='<div class="empty">'+t('ann.geo_aucun','Aucun salon géolocalisé près de vous pour l\'instant.')+'</div>'; return; }
     render(r.data);
   }, function(){
-    box.innerHTML='<div class="empty">Localisation refusée. Utilisez la recherche par nom/ville.</div>';
+    box.innerHTML='<div class="empty">'+t('ann.geo_refus','Localisation refusée. Utilisez la recherche par nom ou par ville.')+'</div>';
   });
 }
  
@@ -370,7 +394,7 @@ function boot(){
   majSeg();
   document.getElementById('gamme').addEventListener('change', appliquerFiltres);
   peuplerCats();
-  document.addEventListener('wq:langchange', function(){ peuplerCats(); appliquerFiltres(); });
+  document.addEventListener('wq:langchange', function(){ peuplerCats(); peuplerWilayas(); appliquerFiltres(); });
   chargerTous('');
 }
 document.addEventListener('DOMContentLoaded', boot);

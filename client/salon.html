@@ -10,7 +10,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Amiri:wght@700&family=Tajawal:wght@400;500;700&display=swap" rel="stylesheet"/>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.0/dist/umd/supabase.js"></script>
   <!-- Moteur de traduction FR / AR (dans le <head>) -->
-  <script src="/assets/i18n.js?v=20261209"></script>
+  <script src="/assets/i18n.js?v=20261210"></script>
   <script src="/assets/config.js?v=20261205" defer></script>
   <style>
     :root {
@@ -801,6 +801,30 @@ let currentStep = 1;
  
 // Traduction avec repli français (si i18n absent ou clé manquante)
 function T(k, fr){ if(window.WQ && WQ.t){ var v=WQ.t(k); if(v && v!==k) return v; } return fr; }
+/* Heure d'Algérie (UTC+1, pas de changement d'heure). Les créneaux sont ceux du
+   salon : un client en France l'été ou au Canada doit voir les mêmes heures. */
+function algerNow(){ return new Date(Date.now() + 3600000); }            // lire avec getUTC*
+function algerYmd(){ var d=algerNow(); return d.getUTCFullYear()+'-'+String(d.getUTCMonth()+1).padStart(2,'0')+'-'+String(d.getUTCDate()).padStart(2,'0'); }
+function algerMinutes(){ var d=algerNow(); return d.getUTCHours()*60+d.getUTCMinutes(); }
+/* Erreur de creer_reservation → phrase claire (FR/AR) + faut-il recharger les créneaux */
+function erreurResa(error){
+  var m=String((error&&error.message)||'');
+  var R=function(k,fr,refresh){ return {msg:T(k,fr),refresh:!!refresh}; };
+  if(/complet|plus de si[eè]ge|formation a lieu|indisponible : une formation/i.test(m)) return R('book.err_complet',"Ce créneau vient d'être réservé. Choisissez-en un autre.",true);
+  if(/essai expir|compte d[ée]sactiv|ne prend plus de r[ée]servations|salon indisponible|introuvable/i.test(m)) return R('book.err_indispo',"Ce salon ne prend pas de réservations en ligne pour le moment. Contactez-le directement.");
+  if(/d[ée]j[aà] pass/i.test(m)) return R('book.err_passe',"Ce créneau est déjà passé. Choisissez une autre heure.",true);
+  if(/ferm[ée] ce jour/i.test(m)) return R('book.err_ferme',"Le salon est fermé ce jour-là. Choisissez une autre date.");
+  if(/d[ée]j[aà] 3 rendez-vous/i.test(m)) return R('book.err_3rdv',"Vous avez déjà 3 rendez-vous à venir dans ce salon. Annulez-en un ou contactez le salon.");
+  if(/avec ce num[ée]ro/i.test(m)) return R('book.err_numero',"Trop de réservations avec ce numéro aujourd'hui. Réessayez demain.");
+  if(/en m[eê]me temps/i.test(m)) return R('book.err_flood',"Beaucoup de réservations en même temps pour ce salon. Réessayez dans quelques minutes.");
+  if(/prestation n'est plus|dur[ée]e de la prestation/i.test(m)) return R('book.err_prestation',"Cette prestation a été modifiée par le salon. Rechargez la page.");
+  if(/collaborateur/i.test(m)) return R('book.err_collab',"Ce membre de l'équipe n'est plus disponible. Choisissez « 1er disponible ».");
+  if(/failed to fetch|network|load failed|fetch/i.test(m)) return R('book.err_reseau',"Pas de connexion internet. Vérifiez le réseau et réessayez.");
+  console.error('creer_reservation', m);
+  // Message serveur en français déjà lisible : on le garde en FR, phrase générique en AR
+  var ar=(window.WQ && WQ.getLang && WQ.getLang()==='ar');
+  return {msg: (!ar && m && m.length<160) ? m : T('book.err_generique',"La réservation n'a pas pu être enregistrée. Réessayez ou contactez le salon."), refresh:false};
+}
  
 // Actions sur l'écran de confirmation : calendrier + contacter le salon
 function renderConfirmActions(){
@@ -828,10 +852,11 @@ async function annulerRDV(){
   location.href='/salon/'+encodeURIComponent(getSalonSlug());
 }
 function telechargerICS(){
-  var start=new Date(reservation.date+'T'+(reservation.heure||'09:00')+':00');
+  // Heure d'Algérie → instant exact, écrit en UTC (Z) : le calendrier du client l'affiche dans son fuseau
+  var start=new Date(reservation.date+'T'+(reservation.heure||'09:00')+':00+01:00');
   var end=new Date(start.getTime()+((reservation.duree||30)*60000));
   function p(n){return (n<10?'0':'')+n;}
-  function fmt(d){return d.getFullYear()+p(d.getMonth()+1)+p(d.getDate())+'T'+p(d.getHours())+p(d.getMinutes())+'00';}
+  function fmt(d){return d.getUTCFullYear()+p(d.getUTCMonth()+1)+p(d.getUTCDate())+'T'+p(d.getUTCHours())+p(d.getUTCMinutes())+'00Z';}
   var s=reservation.salon||{};
   var ics=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Waqqti//FR','BEGIN:VEVENT',
     'UID:'+(reservation.id||Date.now())+'@waqqti.com','DTSTAMP:'+fmt(new Date()),
@@ -863,8 +888,11 @@ function prepareFromResa(resa){
   reservation.acompteMontant = Number(resa.acompte_montant || 0);
   reservation.acompteRequis = (resa.acompte_statut === 'en_attente' || resa.acompte_statut === 'refuse');
   reservation.canalConfirm = resa.client_user_id ? 'email' : 'whatsapp';
-  var d = new Date(resa.date_rdv);
-  reservation.heure = d.toTimeString().slice(0,5);
+  // Heure et jour affichés = heure d'Algérie, quel que soit le fuseau du téléphone
+  var a = new Date(new Date(resa.date_rdv).getTime() + 3600000);
+  var d = new Date(a.getUTCFullYear(), a.getUTCMonth(), a.getUTCDate(), a.getUTCHours(), a.getUTCMinutes());
+  reservation.heure = String(a.getUTCHours()).padStart(2,'0') + ':' + String(a.getUTCMinutes()).padStart(2,'0');
+  reservation.date = a.getUTCFullYear() + '-' + String(a.getUTCMonth()+1).padStart(2,'0') + '-' + String(a.getUTCDate()).padStart(2,'0');  // pour « Ajouter au calendrier » après rechargement
   reservation.dateLabel = window.WQ ? WQ.dateLisible(d)
     : d.toLocaleDateString('fr-FR', { weekday:'long', day:'numeric', month:'long' });
 }
@@ -999,7 +1027,7 @@ async function initSalon() {
   // Bannière fermeture exceptionnelle (si la période couvre aujourd'hui ou le futur)
   var fb = document.getElementById('salon-ferme');
   if (fb) {
-    var todayStr = new Date().toISOString().slice(0,10);
+    var todayStr = algerYmd();
     var finFerm = salon.ferme_au || salon.ferme_du;
     if (salon.ferme_du && finFerm >= todayStr) {
       var periode = salon.ferme_au && salon.ferme_au !== salon.ferme_du
@@ -1299,7 +1327,7 @@ async function loadPrestations(salonId) {
  
   const step1 = document.querySelector('#step-1 .card');
   if (!prestations || prestations.length === 0) {
-    step1.innerHTML += '<p style="text-align:center; color:var(--brun-l); padding:20px">Aucune prestation disponible. Le salon les ajoute prochainement.</p>';
+    step1.innerHTML += '<p style="text-align:center; color:var(--brun-l); padding:20px">'+T('book.aucune_prestation','Aucune prestation disponible pour le moment. Le salon les ajoute prochainement.')+'</p>';
     return;
   }
  
@@ -1371,7 +1399,7 @@ function selectPrestation(item, p) {
   reservation.acompteMontant = window.WAQQTI ? WAQQTI.calcAcompte(p, reservation.salon) : 0;
   reservation.acompteRequis = reservation.acompteMontant > 0;
   const acompteTxt = reservation.acompteRequis
-    ? ` · acompte ${Number(reservation.acompteMontant).toLocaleString('fr')} DA`
+    ? T('book.acompte_court',' · acompte ') + Number(reservation.acompteMontant).toLocaleString('fr') + ' DA'
     : '';
   document.getElementById('recap-label').textContent = T('book.recap_prestation','Prestation choisie');
   document.getElementById('recap-value').textContent =
@@ -1654,9 +1682,12 @@ async function loadEmployes(salonId) {
 function generateDates() {
   const datesRow = document.getElementById('dates-row');
   datesRow.innerHTML = '';
-  const today = new Date();
-  const days = ['Dim','Lun','Mar','Mer','Jeu','Ven','Sam'];
-  const months = ['Jan','Fév','Mar','Avr','Mai','Juin','Juil','Août','Sep','Oct','Nov','Déc'];
+  // « Aujourd'hui » = aujourd'hui en Algérie (date calendaire, sans heure)
+  const _alg = algerNow();
+  const today = new Date(_alg.getUTCFullYear(), _alg.getUTCMonth(), _alg.getUTCDate());
+  // Jours / mois dans la langue de la page (WQ = assets/i18n.js)
+  const days = [0,1,2,3,4,5,6].map(function(i){ return (window.WQ && WQ.jourCourt) ? WQ.jourCourt(new Date(2026,1,1+i)) : ['Dim','Lun','Mar','Mer','Jeu','Ven','Sam'][i]; });
+  const months = [0,1,2,3,4,5,6,7,8,9,10,11].map(function(m){ return (window.WQ && WQ.moisNom) ? WQ.moisNom(m) : ['Jan','Fév','Mar','Avr','Mai','Juin','Juil','Août','Sep','Oct','Nov','Déc'][m]; });
  
   const s0 = reservation.salon || {};
   const fermes = s0.jours_fermes || [];
@@ -1682,8 +1713,8 @@ function generateDates() {
 async function selectDate(card, date) {
   document.querySelectorAll('.date-card').forEach(c => c.classList.remove('selected'));
   card.classList.add('selected');
-  const days = ['dimanche','lundi','mardi','mercredi','jeudi','vendredi','samedi'];
-  const months = ['janvier','février','mars','avril','mai','juin','juillet','août','septembre','octobre','novembre','décembre'];
+  const days = [0,1,2,3,4,5,6].map(function(i){ return (window.WQ && WQ.jourLong) ? WQ.jourLong(new Date(2026,1,1+i)) : ['dimanche','lundi','mardi','mercredi','jeudi','vendredi','samedi'][i]; });
+  const months = [0,1,2,3,4,5,6,7,8,9,10,11].map(function(m){ return (window.WQ && WQ.moisNom) ? WQ.moisNom(m) : ['janvier','février','mars','avril','mai','juin','juillet','août','septembre','octobre','novembre','décembre'][m]; });
   // Date LOCALE (pas UTC) : évite tout décalage de jour
   reservation.date = date.getFullYear()+'-'+String(date.getMonth()+1).padStart(2,'0')+'-'+String(date.getDate()).padStart(2,'0');
   reservation.dateLabel = `${days[date.getDay()]} ${date.getDate()} ${months[date.getMonth()]}`;
@@ -1704,12 +1735,12 @@ async function generateSlots() {
   document.getElementById('slots-section').style.display = 'block';
   const morning = document.getElementById('slots-morning');
   const afternoon = document.getElementById('slots-afternoon');
-  morning.innerHTML = '<div style="grid-column:span 4; color:var(--brun-l); font-size:12px">Chargement...</div>';
+  morning.innerHTML = '<div style="grid-column:span 4; color:var(--brun-l); font-size:12px">'+T('common.chargement','Chargement…')+'</div>';
   afternoon.innerHTML = '';
  
   // Charger les RDV existants pour cette date
-  const startOfDay = new Date(reservation.date + 'T00:00:00').toISOString();
-  const endOfDay = new Date(reservation.date + 'T23:59:59').toISOString();
+  const startOfDay = new Date(reservation.date + 'T00:00:00+01:00').toISOString();
+  const endOfDay = new Date(reservation.date + 'T23:59:59+01:00').toISOString();
  
   // Dispos via RPC sécurisée (n'expose pas les données client). Repli direct si besoin.
   let existingRdvs = [];
@@ -1743,8 +1774,8 @@ async function generateSlots() {
   const pD = s.pause_debut ? t2m(s.pause_debut) : null;
   const pF = s.pause_fin ? t2m(s.pause_fin) : null;
   const dur = reservation.duree || 30;
-  const isToday = reservation.date === new Date().toISOString().slice(0, 10);
-  const nowMin = isToday ? (new Date().getHours() * 60 + new Date().getMinutes()) : -1;
+  const isToday = reservation.date === algerYmd();
+  const nowMin = isToday ? algerMinutes() : -1;
  
   const allSlots = [];
   for (let t = open; t + dur <= close; t += step) {
@@ -1759,7 +1790,7 @@ async function generateSlots() {
   if (morning.previousElementSibling) morning.previousElementSibling.style.display = morningSlots.length ? '' : 'none';
   if (afternoon.previousElementSibling) afternoon.previousElementSibling.style.display = afternoonSlots.length ? '' : 'none';
   if (!allSlots.length) {
-    morning.innerHTML = '<div style="grid-column:1/-1;color:var(--brun-l);font-size:13px">Aucun créneau disponible ce jour.</div>';
+    morning.innerHTML = '<div style="grid-column:1/-1;color:var(--brun-l);font-size:13px">'+T('book.aucun_creneau','Aucun créneau disponible ce jour.')+'</div>';
     afternoon.innerHTML = '';
     if (morning.previousElementSibling) morning.previousElementSibling.style.display = 'none';
     return;
@@ -1767,7 +1798,7 @@ async function generateSlots() {
  
   // Identifier les créneaux pris
   const isSlotTaken = (slot) => {
-    const slotStart = new Date(`${reservation.date}T${slot}:00`);
+    const slotStart = new Date(`${reservation.date}T${slot}:00+01:00`);
     const slotEnd = new Date(slotStart.getTime() + reservation.duree * 60000);
     const overlaps = (existingRdvs || []).filter(r => {
       const rStart = new Date(r.date_rdv);
@@ -1809,7 +1840,7 @@ function selectSlot(btn, slot) {
   document.querySelectorAll('.slot-btn').forEach(s => s.classList.remove('selected'));
   btn.classList.add('selected');
   reservation.heure = slot;
-  document.getElementById('recap-label').textContent = `${reservation.dateLabel} à ${slot}`;
+  document.getElementById('recap-label').textContent = reservation.dateLabel + T('book.a_heure',' à ') + slot;
   document.getElementById('recap-value').textContent =
     `${reservation.prestation}${reservation.employeNom ? ' · ' + reservation.employeNom : ''}`;
   document.getElementById('btn-next').disabled = false;
@@ -1955,9 +1986,17 @@ async function confirmReservation() {
   });
  
   if (error) {
-    alert('Erreur : ' + error.message);
+    const er = erreurResa(error);
+    alert(er.msg);
     btn.disabled = false;
     btn.textContent = originalText;
+    // Créneau pris entre-temps : retour au choix de l'heure, créneaux rafraîchis
+    if (er.refresh && reservation.date) {
+      reservation.heure = null;
+      goToStep(2);
+      document.getElementById('btn-next').disabled = true;
+      generateSlots();
+    }
     return;
   }
  
