@@ -292,6 +292,17 @@ function algHeure(iso){ return new Date(iso).toLocaleTimeString('fr-FR',{timeZon
 function algDate(iso){ return new Date(iso).toLocaleDateString('fr-FR',{timeZone:TZ}); }
 // Enveloppe LTR générique (heures, dates, téléphones)
 function ltr(s){ return '<bdi dir="ltr">'+s+'</bdi>'; }
+// Lit toutes les lignes d'une requête Supabase par pages de 1 000 (limite par défaut de l'API).
+async function toutesLesPages(fabrique){
+  var PAGE=1000, tout=[];
+  for(var from=0; from<50*PAGE; from+=PAGE){
+    var r=await fabrique().range(from, from+PAGE-1);
+    if(r.error) return {data:tout.length?tout:null, error:r.error};
+    tout=tout.concat(r.data||[]);
+    if(!r.data || r.data.length<PAGE) break;
+  }
+  return {data:tout, error:null};
+}
 function T(k, fr){ if(window.WQ && WQ.t){ var v=WQ.t(k); if(v && v!==k) return v; } return fr; }
  
 /* ---- Démarrage : attendre config.js puis vérifier la session ---- */
@@ -498,8 +509,11 @@ function showMois(y,m){
 async function loadMois(y,m){
   var body=$('agenda-body'); if(!body) return;
   body.innerHTML='<div class="empty">'+T('common.chargement','Chargement…')+'</div>';
-  var start=new Date(y,m,1).toISOString().slice(0,10)+'T00:00:00+01:00';
-  var end=new Date(y,m+1,0).toISOString().slice(0,10)+'T23:59:59+01:00';
+  // Dates construites à la main : toISOString() passait en UTC et décalait d'un jour
+  // (le dernier jour du mois disparaissait de la vue Mois).
+  var p2=function(n){return String(n).padStart(2,'0');};
+  var start=y+'-'+p2(m+1)+'-01T00:00:00+01:00';
+  var end=y+'-'+p2(m+1)+'-'+p2(new Date(y,m+1,0).getDate())+'T23:59:59+01:00';
   var r=await sb().from('reservations').select('date_rdv,prix,statut')
     .eq('salon_id',STATE.salon.id).gte('date_rdv',start).lte('date_rdv',end);
   if(r.error){ body.innerHTML='<div class="card empty">Erreur : '+esc(r.error.message)+'</div>'; return; }
@@ -682,8 +696,9 @@ async function viewClients(){
   main.innerHTML='<div class="page-head"><h1>'+T('pro.clients','Clients')+'</h1>'+
     '<input class="inp" id="cl-search" placeholder="'+T('pro.rechercher_client','🔍 Rechercher un client…')+'" style="width:auto" oninput="filterClients(this.value)"></div>'+
     '<div id="cl-body"><div class="empty">'+T('common.chargement','Chargement…')+'</div></div>';
-  var r=await sb().from('reservations').select('client_nom,client_telephone,date_rdv,prix')
-    .eq('salon_id',STATE.salon.id).order('date_rdv',{ascending:false});
+  // RDV annulés exclus (ni visite ni chiffre d'affaires), lecture par pages (max 1 000 lignes par requête)
+  var r=await toutesLesPages(function(){ return sb().from('reservations').select('client_nom,client_telephone,date_rdv,prix')
+    .eq('salon_id',STATE.salon.id).neq('statut','annule').order('date_rdv',{ascending:false}).order('id',{ascending:true}); });
   if(r.error){ $('cl-body').innerHTML='<div class="card empty">Erreur.</div>'; return; }
   var map={};
   (r.data||[]).forEach(function(x){
@@ -823,7 +838,7 @@ async function loadEquipe(){
   if(!list.length){ b.innerHTML='<div class="card empty">'+T('pro.aucun_membre','Aucun membre. Ajoute ton équipe.')+'</div>'; return; }
   // Compter les RDV (non annulés) par membre
   var counts={};
-  var rc=await sb().from('reservations').select('employe_id,statut').eq('salon_id',STATE.salon.id);
+  var rc=await toutesLesPages(function(){ return sb().from('reservations').select('employe_id,statut').eq('salon_id',STATE.salon.id).neq('statut','annule').order('id',{ascending:true}); });
   (rc.data||[]).forEach(function(x){ if(x.employe_id && x.statut!=='annule') counts[x.employe_id]=(counts[x.employe_id]||0)+1; });
   b.innerHTML='<div class="card">'+list.map(function(e){
     var n=counts[e.id]||0;
