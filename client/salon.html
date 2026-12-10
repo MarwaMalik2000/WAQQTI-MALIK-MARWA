@@ -1253,12 +1253,13 @@ async function renderAbout(salon){
   var jf=salon.jours_fermes||[];
   var ouverts=[0,1,2,3,4,5,6].filter(function(i){return jf.indexOf(i)<0;}).map(jNom);
   var fermes=jf.map(jNom);
+  var SEP=(window.WQ&&WQ.getLang&&WQ.getLang()==='ar')?'، ':', ';
   var hOuv=(salon.heure_ouverture||'09:00').slice(0,5).replace(':','h');
   var hFer=(salon.heure_fermeture||'19:00').slice(0,5).replace(':','h');
   parts += '<div style="margin-top:16px"><b>🕐 '+T('book.horaires','Horaires d\'ouverture')+'</b>'+
     (salon.mode_reservation==='journee'?'':'<div style="color:var(--brun-l);margin-top:2px"><bdi dir="ltr">'+hOuv+' – '+hFer+'</bdi></div>')+
-    '<div style="color:var(--brun-l);font-size:13px;margin-top:2px">'+esc2(ouverts.join(', '))+
-    (fermes.length?(' · '+T('book.ferme_le','fermé')+' '+esc2(fermes.join(', '))):'')+'</div></div>';
+    '<div style="color:var(--brun-l);font-size:13px;margin-top:2px">'+esc2(ouverts.join(SEP))+
+    (fermes.length?(' · '+T('book.ferme_le','fermé')+' '+esc2(fermes.join(SEP))):'')+'</div></div>';
   // Collaborateurs
   try{
     var er=await WAQQTI.supabase.from('employes').select('nom').eq('salon_id',salon.id).eq('actif',true).order('ordre',{ascending:true});
@@ -1352,7 +1353,7 @@ function prestItemEl(p){
   div.dataset.id = p.id; div.dataset.name = p.nom; div.dataset.duration = p.duree_minutes; div.dataset.price = p.prix;
   const dureeLabel = p.duree_minutes >= 60
     ? `${Math.floor(p.duree_minutes/60)}h${p.duree_minutes % 60 ? (p.duree_minutes%60).toString().padStart(2,'0') : '00'}`
-    : `${p.duree_minutes}min`;
+    : `${p.duree_minutes}${(window.WQ&&WQ.getLang&&WQ.getLang()==='ar')?' د':'min'}`;
   const prixStr = (p.prix_max!=null && Number(p.prix_max)>Number(p.prix))
     ? `<bdi dir="ltr">${Number(p.prix).toLocaleString('fr')}–${Number(p.prix_max).toLocaleString('fr')} DA</bdi>`
     : `<bdi dir="ltr">${Number(p.prix).toLocaleString('fr')} DA</bdi>`;
