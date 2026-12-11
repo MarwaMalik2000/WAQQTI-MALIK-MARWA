@@ -2090,7 +2090,7 @@ async function viewAbonnement(){
     ? '<span class="pill or">'+T('pro.essai','Essai')+' — '+(acces.jours_restants!=null?ltr(acces.jours_restants+' '+T('pro.j_restants','j restants')):'')+'</span>'
     : '<span class="pill green">'+T('pro.f_'+F.code, F.nom)+(acces.echeance?' — '+T('pro.paye_jusquau','Payé jusqu\'au')+' '+ltr(dateFr(acces.echeance)):'')+'</span>';
   var fond = s.fondateur
-    ? '<div class="muted" style="margin-top:4px">⭐ '+T('pro.fondateur_txt','Salon fondateur : 60 jours d\'essai et tarif garanti.')+'</div>' : '';
+    ? '<div class="muted" style="margin-top:4px">⭐ '+T('pro.fondateur_txt','Salon fondateur : 1 mois d\'essai offert et tarif garanti à vie.')+'</div>' : '';
 
   main.innerHTML='<div class="page-head"><h1>'+T('pro.abonnement','Abonnement')+'</h1></div>'+
     '<div class="card"><div class="row"><div><b>'+T('pro.formule_actuelle','Formule actuelle')+'</b><div class="muted">'+T('pro.geree_waqqti','Gérée par Waqqti')+'</div>'+fond+'</div>'+etat+'</div></div>'+

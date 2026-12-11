@@ -181,7 +181,7 @@
           <div class="form-row">
             <label>Formule</label>
             <select id="new-formule">
-              <option value="trial">Essai gratuit (30 j · 60 j si fondateur)</option>
+              <option value="trial">Essai gratuit (30 jours)</option>
               <option value="solo">Solo — 3 900 DA/mois</option>
               <option value="salon">Salon — 6 900 DA/mois</option>
             </select>
@@ -194,7 +194,7 @@
 
         <div class="form-row">
           <label class="check-line">
-            <input type="checkbox" id="new-fondateur"> ⭐ Salon fondateur <small style="color:var(--brun-l);font-weight:400">(60 jours d'essai · 30 places)</small>
+            <input type="checkbox" id="new-fondateur"> ⭐ Salon fondateur <small style="color:var(--brun-l);font-weight:400">(1 mois offert · tarif à vie · 30 places)</small>
           </label>
         </div>
 
@@ -905,14 +905,14 @@ async function enregistrerPaiement(id) {
   loadSalons();
 }
 
-// Salon fondateur : 60 jours d'essai au lieu de 30 (30 places).
+// Salon fondateur : tarif garanti à vie (30 places). L'essai reste de 30 jours.
 // Pendant l'essai, la base décale automatiquement la date de fin de ±30 jours.
 async function basculerFondateur(id, estFondateur) {
   const nom = nomDe(id);
   const nb = allSalons.filter(s => s.fondateur).length;
   const msg = estFondateur
-    ? `Retirer « ${nom} » des salons fondateurs ?\n(Si le salon est en essai, sa fin d'essai recule de 30 jours.)`
-    : `Marquer « ${nom} » comme salon fondateur ? (${nb}/30 places prises)\n(Si le salon est en essai, son essai passe à 60 jours.)`;
+    ? `Retirer « ${nom} » des salons fondateurs ?`
+    : `Marquer « ${nom} » comme salon fondateur ? (${nb}/30 places prises)`;
   if (!confirm(msg)) return;
   const { error } = await WAQQTI.supabase
     .from('salons').update({ fondateur: !estFondateur }).eq('id', id);

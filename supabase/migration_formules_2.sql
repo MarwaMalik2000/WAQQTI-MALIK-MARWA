@@ -10,7 +10,7 @@
 --            acompte · 1 post / mois sur les réseaux Waqqti · WhatsApp
 --            illimité (compté, repère « usage raisonnable » ≈ 4 000 / mois,
 --            rien n'est bloqué).
---    ESSAI — 30 jours, 60 jours pour un « salon fondateur » (30 places).
+--    ESSAI — 30 jours pour tous (« salon fondateur » : 1 mois offert, 30 places).
 --            Pendant l'essai, tout est débloqué (niveau Salon).
 --            Le Kill Switch (verifier_acces_salon) coupe à trial_end_date.
 --
@@ -73,10 +73,10 @@ grant execute on function public.formule_code(public.formule_t)    to anon, auth
 grant execute on function public.limites_formule(public.formule_t) to anon, authenticated;
 grant execute on function public.limites_salon(uuid)               to anon, authenticated;
 
--- Durée d'essai : 30 j, 60 j pour un salon fondateur.
+-- Durée d'essai : 30 j pour tous (voir migration_essai_30j.sql).
 create or replace function public.duree_essai(p_fondateur boolean)
 returns interval language sql immutable as $$
-  select case when coalesce(p_fondateur, false) then interval '60 days' else interval '30 days' end;
+  select interval '30 days';
 $$;
 
 -- Appel « privilégié » : SQL Editor / service_role (Edge Functions) / admin.
@@ -108,7 +108,7 @@ update public.salons
    set trial_end_date = greatest(created_at + public.duree_essai(fondateur), now() + interval '3 days')
  where formule = 'trial' and trial_end_date is null;
 
--- ── 3. Essai à la création : 30 j ou 60 j (fondateur) ───────────────────────
+-- ── 3. Essai à la création : 30 j ───────────────────────
 create or replace function public.set_trial_end()
 returns trigger language plpgsql as $$
 begin
@@ -147,15 +147,10 @@ begin
     end if;
   end if;
 
-  -- 4c. Essai : 30 j, 60 j pour un fondateur. Si on coche/décoche
-  --     « fondateur » pendant l'essai, la date de fin bouge de 30 j.
-  if new.formule = 'trial' then
-    if new.trial_end_date is null then
-      new.trial_end_date := coalesce(new.created_at, now()) + public.duree_essai(new.fondateur);
-    elsif tg_op = 'UPDATE' and new.fondateur is distinct from old.fondateur then
-      new.trial_end_date := new.trial_end_date
-        + case when new.fondateur then interval '30 days' else interval '-30 days' end;
-    end if;
+  -- 4c. Essai : 30 j pour tous. Cocher/décocher « fondateur » ne change
+  --     plus la date de fin d'essai.
+  if new.formule = 'trial' and new.trial_end_date is null then
+    new.trial_end_date := coalesce(new.created_at, now()) + public.duree_essai(new.fondateur);
   end if;
 
   -- 4d. Limites de la formule (vérifiées seulement quand elles changent,

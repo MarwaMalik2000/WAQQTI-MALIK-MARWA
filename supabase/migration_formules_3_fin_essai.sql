@@ -5,7 +5,7 @@
 --  Pourquoi : les versions de l'appli mobile déjà publiées (iOS 1.0.0, Android
 --  en cours de validation) bloquent l'espace gérant dès que trial_end_date est
 --  passée, MÊME si le salon paie. On efface donc la date dès que le salon
---  quitte l'essai. Le Kill Switch des salons en essai (J30 / J60) est inchangé.
+--  quitte l'essai. Le Kill Switch des salons en essai (J30) est inchangé.
 --  Rejouable sans risque.
 -- ============================================================================
 create or replace function public.salons_efface_fin_essai()
