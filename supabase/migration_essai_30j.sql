@@ -5,9 +5,8 @@
 --  À exécuter UNE FOIS dans Supabase → SQL Editor (tout le fichier d'un coup).
 --  1. duree_essai() renvoie 30 jours, même pour un fondateur.
 --  2. Cocher / décocher « fondateur » ne décale plus la fin d'essai.
---  3. Corrige les salons en essai dont la fin a été calculée à 60 jours.
---     Nouvelle fin = création + 30 jours, avec au moins 3 jours de grâce
---     pour ne couper personne à l'improviste. Jamais rallongée.
+--  3. Remet TOUS les salons en essai à 30 jours à partir de maintenant
+--     (date d'exécution du script).
 --  Le Kill Switch (verifier_acces_salon + appli + site) coupe à trial_end_date :
 --  il bloque donc l'espace gérant à J30.
 -- ════════════════════════════════════════════════════════════════════════════
@@ -91,34 +90,25 @@ begin
   return new;
 end $$;
 
--- ── 3. Salons déjà en essai à 60 jours ──────────────────────────────────────
---  Sont corrigés : les fondateurs dont l'essai dépasse création + 30 j, et
---  tout salon à qui il reste plus de 31 jours (impossible avec un essai de
---  30 j). Un essai renouvelé depuis l'admin (+30 j) n'est pas touché, sauf
---  s'il s'agit d'un fondateur.
+-- ── 3. RÉINITIALISATION : tous les salons en essai repartent sur 30 jours
+--       à partir du moment où ce script est exécuté (décision Malik 11/12/2026).
 
--- 3a. APERÇU (ne modifie rien) : salons concernés, avant → après.
+-- 3a. APERÇU (ne modifie rien) : salons en essai, fin actuelle → nouvelle fin.
 select nom, slug, fondateur,
-       created_at::date                                          as cree_le,
-       trial_end_date::date                                      as fin_actuelle,
-       greatest(created_at + interval '30 days', now() + interval '3 days')::date as nouvelle_fin,
-       ceil(extract(epoch from (greatest(created_at + interval '30 days', now() + interval '3 days') - now())) / 86400) as jours_restants_apres
+       trial_end_date::date                     as fin_actuelle,
+       (now() + interval '30 days')::date       as nouvelle_fin
   from public.salons
  where formule = 'trial'
-   and trial_end_date > greatest(created_at + interval '30 days', now() + interval '3 days')
-   and (fondateur or trial_end_date > now() + interval '31 days')
- order by created_at;
+ order by nom;
 
--- 3b. CORRECTION.
+-- 3b. RÉINITIALISATION.
 update public.salons
-   set trial_end_date = greatest(created_at + interval '30 days', now() + interval '3 days')
- where formule = 'trial'
-   and trial_end_date > greatest(created_at + interval '30 days', now() + interval '3 days')
-   and (fondateur or trial_end_date > now() + interval '31 days');
+   set trial_end_date = now() + interval '30 days'
+ where formule = 'trial';
 
--- 3c. VÉRIFICATION : plus aucun essai au-delà de 31 jours.
+-- 3c. VÉRIFICATION : chaque salon en essai doit afficher 30 jours restants.
 select nom, slug, fondateur, trial_end_date::date as fin_essai,
        ceil(extract(epoch from (trial_end_date - now())) / 86400) as jours_restants
   from public.salons
  where formule = 'trial'
- order by trial_end_date;
+ order by nom;
