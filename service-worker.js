@@ -8,7 +8,7 @@
    y compris les bibliothèques chargées depuis un CDN.
    À enregistrer en chemin ABSOLU : navigator.serviceWorker.register('/service-worker.js')
    ============================================================ */
-var CACHE = 'waqqti-v7';
+var CACHE = 'waqqti-v8';
 
 // Coquille de l'app mise en cache à l'installation (ajuste si besoin).
 var PRECACHE = [

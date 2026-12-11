@@ -55,6 +55,17 @@ function horaires(s) {
   }));
 }
 
+// Prix schema.org : fixe → price ; « à partir de » → minPrice ; fourchette → minPrice/maxPrice
+function offrePrix(p) {
+  const t = L.typePrix(p);
+  const min = Number(p.prix);
+  if (!(min > 0) && t !== 'fourchette') return {};
+  if (t === 'fixe') return { price: min, priceCurrency: 'DZD' };
+  const spec = { '@type': 'PriceSpecification', priceCurrency: 'DZD', minPrice: min };
+  if (t === 'fourchette') spec.maxPrice = Number(p.prix_max);
+  return { priceCurrency: 'DZD', priceSpecification: spec };
+}
+
 function ficheSchema(s, prestations, avis, url, image, ville) {
   const cat = L.categorieSalon(s);
   const fiche = {
@@ -79,7 +90,9 @@ function ficheSchema(s, prestations, avis, url, image, ville) {
   const h = horaires(s);
   if (h) fiche.openingHoursSpecification = h;
 
-  const prix = prestations.map((p) => Number(p.prix)).filter((n) => n > 0);
+  const prix = prestations
+    .flatMap((p) => [Number(p.prix), L.typePrix(p) === 'fourchette' ? Number(p.prix_max) : 0])
+    .filter((n) => n > 0);
   if (prix.length) {
     const min = Math.min(...prix);
     const max = Math.max(...prix);
@@ -97,7 +110,7 @@ function ficheSchema(s, prestations, avis, url, image, ville) {
           name: p.nom,
           ...(p.duree_minutes ? { description: p.duree_minutes + ' min' } : {}),
         },
-        ...(Number(p.prix) > 0 ? { price: Number(p.prix), priceCurrency: 'DZD' } : {}),
+        ...offrePrix(p),
       })),
     };
   }
@@ -146,7 +159,7 @@ function descriptionSalon(s, prestations, ville) {
   const exemples = prestations
     .filter((p) => Number(p.prix) > 0)
     .slice(0, 2)
-    .map((p) => p.nom + ' ' + L.prixDA(p.prix))
+    .map((p) => p.nom + ' ' + L.prixPrestation(p))
     .join(', ');
   const base = 'Réservez en ligne chez ' + s.nom + lieu + (exemples ? ' : ' + exemples + '.' : '.') +
     ' Confirmation immédiate, sans appeler.';
@@ -169,7 +182,7 @@ module.exports = async (req, res) => {
     salon = lignes[0] || null;
     if (salon) {
       const [p, a] = await Promise.all([
-        L.sb('prestations?select=nom,prix,duree_minutes,categorie,ordre&salon_id=eq.' + salon.id +
+        L.sb('prestations?select=*&salon_id=eq.' + salon.id +
              '&actif=not.is.false&order=ordre.asc&limit=60').catch(() => []),
         L.sb('avis?select=note,commentaire,auteur_nom,created_at&salon_id=eq.' + salon.id +
              '&order=created_at.desc&limit=5').catch(() => []),

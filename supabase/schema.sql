@@ -64,7 +64,9 @@ create table if not exists public.prestations (
   nom           text not null,
   categorie     text default 'Général',
   ordre         int  default 0,
-  prix          numeric(10,2) not null default 0,     -- en DA
+  prix          numeric(10,2) not null default 0,     -- en DA (prix fixe, de départ ou mini)
+  prix_max      numeric(10,2),                        -- fourchette uniquement
+  prix_type     text not null default 'fixe' check (prix_type in ('fixe','a_partir','fourchette')),
   duree_minutes int not null default 30 check (duree_minutes between 5 and 600),
   actif         boolean not null default true,
   created_at    timestamptz not null default now()

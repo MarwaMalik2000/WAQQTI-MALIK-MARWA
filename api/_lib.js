@@ -74,6 +74,22 @@ function prixDA(n) {
   return Number(n).toLocaleString('fr-FR').replace(/ | /g, ' ') + ' DA';
 }
 
+// Même règle que WAQQTI.typePrix (assets/config.js) : fixe, a_partir, fourchette
+function typePrix(p) {
+  const fourchetteOk = p && p.prix_max != null && Number(p.prix_max) > Number(p.prix);
+  if (!p) return 'fixe';
+  if (p.prix_type === 'a_partir') return 'a_partir';
+  if (p.prix_type === 'fourchette') return fourchetteOk ? 'fourchette' : 'a_partir';
+  if (p.prix_type === 'fixe') return 'fixe';
+  return fourchetteOk ? 'fourchette' : 'fixe';
+}
+function prixPrestation(p) {
+  const t = typePrix(p);
+  if (t === 'fourchette') return prixDA(p.prix).replace(' DA', '') + ' – ' + prixDA(p.prix_max);
+  if (t === 'a_partir') return 'à partir de ' + prixDA(p.prix);
+  return prixDA(p.prix);
+}
+
 /* JSON-LD sûr à insérer dans <script> : « < » échappé, donc aucun
    contenu saisi (nom, avis…) ne peut refermer la balise. */
 function jsonLd(obj) {
@@ -152,6 +168,6 @@ function envoyer(res, status, type, corps, cache) {
 
 module.exports = {
   SITE, DEFAULT_IMAGE, CATS, CAT_BY_SLUG, ANCIENS_SLUGS, JOURS_SCHEMA,
-  esc, slugify, nomWilaya, slugWilaya, tronque, prixDA, jsonLd,
+  esc, slugify, nomWilaya, slugWilaya, tronque, prixDA, typePrix, prixPrestation, jsonLd,
   sb, accesActif, estDemo, indexable, categorieSalon, imageSalon, envoyer,
 };
