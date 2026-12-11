@@ -131,7 +131,7 @@
      4. FORMULES — 2 formules (miroir de limites_formule() en base,
         qui reste l'arbitre final via les triggers Supabase).
         max_agendas / quota_whatsapp : null = illimité.
-        Essai (30 j, 60 j pour un salon fondateur) = tout débloqué.
+        Essai (30 j pour tous, fondateurs compris) = tout débloqué.
         Les anciennes valeurs restent reconnues :
         essentielle → Solo, confort / premium → Salon.
      --------------------------------------------------------- */
@@ -148,7 +148,7 @@
   function formule(salon) {
     return FORMULES[codeFormule(salon && salon.formule)];
   }
-  function dureeEssai(salon) { return (salon && salon.fondateur) ? 60 : 30; }
+  function dureeEssai() { return 30; } // 30 j pour tous (fondateurs : 1 mois offert)
 
   /* ---------------------------------------------------------
      5. ACOMPTE — calcul du montant à partir de la config prestation
