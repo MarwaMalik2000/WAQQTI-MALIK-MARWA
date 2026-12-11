@@ -123,6 +123,39 @@
     return { rows: c ? c.rows : [], at: c ? c.at : null, horsLigne: true, jamaisVu: !c };
   }
 
+  // Vue Semaine : les RDV de n jours à partir de « debut » (YYYY-MM-DD), en une requête.
+  // Hors connexion : la copie de chaque jour gardée sur l'appareil.
+  // Renvoie { jours: { 'YYYY-MM-DD': [rdv…] }, horsLigne, at, manquants }.
+  async function chargerPeriode(salonId, debut, n) {
+    n = n || 7;
+    var fin = plusJours(debut, n - 1), liste = [], j;
+    for (j = debut; j <= fin; j = plusJours(j, 1)) liste.push(j);
+    var r = estHorsLigne() ? { error: { message: 'hors connexion' } }
+      : await delai(sb().from('reservations').select('*')
+          .eq('salon_id', salonId).gte('date_rdv', debutJour(debut)).lte('date_rdv', finJour(fin))
+          .order('date_rdv', { ascending: true }).limit(5000), 10000);
+    var res = { jours: {}, horsLigne: false, at: Date.now(), manquants: 0 };
+    liste.forEach(function (k) { res.jours[k] = []; });
+    if (!r.error) {
+      marquerHorsLigne(false);
+      (r.data || []).forEach(function (x) { var k = ymd(x.date_rdv); if (res.jours[k]) res.jours[k].push(x); });
+      var map = jours(salonId), now = Date.now();
+      liste.forEach(function (k) { map[k] = { rows: res.jours[k], at: now }; });
+      sauverJours(salonId, map);
+      return res;
+    }
+    if (!estErreurReseau(r.error)) throw r.error;
+    marquerHorsLigne(true);
+    res.horsLigne = true; res.at = null;
+    liste.forEach(function (k) {
+      var c = jourCache(salonId, k);
+      if (!c) { res.manquants++; return; }
+      res.jours[k] = c.rows || [];
+      if (!res.at || c.at < res.at) res.at = c.at;
+    });
+    return res;
+  }
+
   // Précharge la fenêtre [J-7 ; J+45] en une requête (par pages de 1 000).
   async function precharger(salonId) {
     var auj = ymd(new Date()), de = plusJours(auj, -JOURS_AVANT), a = plusJours(auj, JOURS_APRES);
@@ -386,6 +419,7 @@
     plusJours: plusJours,
     estErreurReseau: estErreurReseau,
     chargerJour: chargerJour,
+    chargerPeriode: chargerPeriode,
     jourCache: jourCache,
     precharger: precharger,
     sauverRef: sauverRef,
