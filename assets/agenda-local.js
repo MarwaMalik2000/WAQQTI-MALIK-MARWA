@@ -210,8 +210,25 @@
       var d = Date.parse(x.date_rdv), f = d + bloque(x) * 60000;
       return debut < f && fin > d;
     });
-    if (row.employe_id) return chev.filter(function (x) { return x.employe_id === row.employe_id; });
-    return chev.length >= cap ? chev : [];
+    var res = row.employe_id ? chev.filter(function (x) { return x.employe_id === row.employe_id; })
+                             : (chev.length >= cap ? chev : []);
+    if (res.length) return res;
+    // Temps de pose : jamais plus de clientes en même temps que
+    // (coiffeuses ou sièges) + salons.places_pose (même règle que la base).
+    var max = (nbEmployes > 0 ? nbEmployes : sieges) + (salon && salon.places_pose != null ? Number(salon.places_pose) : 1);
+    var finTot = debut + (Number(row.duree_minutes) || 30) * 60000;
+    var enCours = function (t) {
+      return autres.filter(function (x) {
+        var d = Date.parse(x.date_rdv); return d <= t && d + (Number(x.duree_minutes) || 30) * 60000 > t;
+      });
+    };
+    var points = [debut].concat(autres.map(function (x) { return Date.parse(x.date_rdv); })
+      .filter(function (d) { return d > debut && d < finTot; }));
+    for (var i = 0; i < points.length; i++) {
+      var ec = enCours(points[i]);
+      if (ec.length + 1 > max) return ec;
+    }
+    return [];
   }
   function listeConflits(salonId) { return lire(salonId + ':conflits', []); }
   function ignorerConflit(salonId, id) {
