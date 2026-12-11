@@ -108,6 +108,15 @@
     return m;
   }
 
+  // Temps de pose : minutes pendant lesquelles l'agenda est vraiment bloqué
+  // (duree_blocage vide = toute la durée). Même règle que la base
+  // (public.minutes_bloquees) : une prestation ou un RDV.
+  function minutesBloquees(x) {
+    var d = Number(x && x.duree_minutes) || 30;
+    var b = Number(x && x.duree_blocage) || 0;
+    return b >= 5 && b < d ? b : d;
+  }
+
   // Petit toast global (non bloquant)
   function toast(message, type) {
     var el = document.createElement('div');
@@ -337,6 +346,7 @@
     montantPrestation: montantPrestation,
     prixPrestation: prixPrestation,
     prixPrestationHTML: prixPrestationHTML,
+    minutesBloquees: minutesBloquees,
     toast: toast,
     verifierAcces: verifierAcces,
     joursAvantEcheance: joursAvantEcheance,

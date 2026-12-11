@@ -11,9 +11,9 @@
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.0/dist/umd/supabase.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
   <!-- i18n.js dans le <head> (obligatoire : jourCourt() utilisé au chargement) -->
-  <script src="../assets/i18n.js?v=20261211p"></script>
-  <script src="../assets/config.js?v=20261211p" defer></script>
-  <script src="../assets/agenda-local.js?v=20261210m" defer></script>
+  <script src="../assets/i18n.js?v=20261211t"></script>
+  <script src="../assets/config.js?v=20261211t" defer></script>
+  <script src="../assets/agenda-local.js?v=20261211t" defer></script>
   <style>
     :root{
       --or:#F68423; --or-dk:#D26F1A; --or-lt:#F5B865;
@@ -795,6 +795,7 @@ async function loadAgenda(jour){
   if(STATE.jour!==jour || !$('agenda-body')) return;
   if(!list.length){ body.innerHTML=head+'<div class="card empty">'+T('pro.aucun_rdv','Aucun rendez-vous ce jour.')+
     '<br><br><button class="btn btn-sm" onclick="formRdv(\''+jour+'\')">'+T('pro.rdv_nouveau','+ Nouveau RDV')+'</button></div>'; return; }
+  var journeeAg=STATE.salon.mode_reservation==='journee';
   var rows=list.map(function(x){
     var h=algHeure(x.date_rdv);
     var st=x.statut==='annule'?'<span class="pill red">'+T('pro.st_annule','Annulé')+'</span>'
@@ -826,7 +827,12 @@ async function loadAgenda(jour){
     var membre=nomMembre(x.employe_id);
     var tel='<div class="muted" dir="ltr">'+esc(x.client_telephone||'')+'</div>';
     var parSalon=x.source==='pro'?' <span title="'+esc(T('pro.rdv_par_salon','Ajouté par le salon'))+'">📞</span>':'';
-    return '<tr'+(x._enFile?' class="en-file"':'')+'><td><b>'+ltr(h)+'</b></td>'+
+    // Fin du RDV, et heure où l'agenda se libère (temps de pose)
+    var dMin=Number(x.duree_minutes)||30, finH=algHeure(new Date(Date.parse(x.date_rdv)+dMin*60000).toISOString());
+    var blq=WAQQTI.minutesBloquees(x);
+    var pose=blq<dMin?'<div><span class="pill gray" title="'+esc(T('pro.pose_titre','Temps de pose : une autre cliente peut être prise à partir de cette heure'))+'">⏳ '+
+      T('pro.pose_libre','libre dès {h}').replace('{h}',ltr(algHeure(new Date(Date.parse(x.date_rdv)+blq*60000).toISOString())))+'</span></div>':'';
+    return '<tr'+(x._enFile?' class="en-file"':'')+'><td><b>'+ltr(h)+'</b>'+(journeeAg?'':'<div class="muted">'+ltr('→ '+finH)+'</div>'+pose)+'</td>'+
       '<td>'+esc(x.prestation_nom||'—')+(membre?'<div class="muted">'+esc(membre)+'</div>':'')+'</td>'+
       '<td>'+esc(x.client_nom)+parSalon+tel+(x.notes?'<div class="muted" style="max-width:240px">📝 '+esc(x.notes)+'</div>':'')+'</td>'+
       '<td>'+fmtPrix(x.prix)+'</td><td>'+st+ac+file+'</td>'+
@@ -955,7 +961,13 @@ async function chargerJourRdv(){
 function rdvCandidat(heure){
   var j=$('r-date').value;
   return { id:'_candidat', date_rdv:j+'T'+heure+':00+01:00', duree_minutes:parseInt($('r-duree').value,10)||30,
-           employe_id:($('r-emp')&&$('r-emp').value)||null };
+           duree_blocage:blocageRdv(), employe_id:($('r-emp')&&$('r-emp').value)||null };
+}
+// Temps de pose de la prestation choisie (null = toute la durée bloquée)
+function blocageRdv(){
+  var pv=$('r-prest')&&$('r-prest').value, p=RDV.prest&&RDV.prest.find(function(x){ return x.id===pv; });
+  var d=parseInt($('r-duree').value,10)||30;
+  return p&&p.duree_blocage&&p.duree_blocage<d?p.duree_blocage:null;
 }
 // Créneaux du jour selon les horaires du salon ; les créneaux déjà pris sont barrés
 // (le gérant peut quand même saisir une autre heure à la main).
@@ -980,8 +992,10 @@ function majCreneaux(){
     html+='<button type="button" class="slot'+(pris?' pris':'')+(h===sel?' sel':'')+'" data-h="'+h+'" title="'+(pris?esc(T('pro.rdv_pris','Déjà pris')):'')+'">'+h+'</button>';
   }
   box.innerHTML=html||'<span class="muted">'+T('pro.rdv_aucun_creneau','Aucun créneau dans vos horaires ce jour-là : saisissez l\'heure à la main.')+'</span>';
+  var bl=blocageRdv();
   info.textContent=ferme?T('pro.rdv_ferme','Ce jour est fermé dans vos horaires : vous pouvez quand même ajouter le RDV.')
-    :(html && !libres?T('pro.rdv_complet','Tous les créneaux sont pris : vous pouvez quand même saisir une heure.'):'');
+    :(html && !libres?T('pro.rdv_complet','Tous les créneaux sont pris : vous pouvez quand même saisir une heure.')
+    :(bl?'⏳ '+T('pro.rdv_pose','Temps de pose : l\'agenda est bloqué {n} min, puis se libère pour une autre cliente.').replace('{n}',bl):''));
   box.querySelectorAll('.slot').forEach(function(b){
     b.addEventListener('click', function(){ $('r-heure').value=b.dataset.h; majCreneaux(); });
   });
@@ -1009,6 +1023,7 @@ async function saveRdv(){
     notes:$('r-notes').value.trim()||null,
     statut:'confirme'
   };
+  var bl=blocageRdv(); if(bl) row.duree_blocage=bl;
   btn.disabled=true;
   // Vérifie le créneau sur l'agenda le plus frais possible
   var res; try{ res=await WQAgenda.chargerJour(STATE.salon.id, j); }catch(e){ res={rows:RDV.rows||[]}; }
@@ -1169,7 +1184,8 @@ async function loadPrestations(){
     var desc=p.description?'<div class="muted" style="margin-top:2px;max-width:340px">'+esc(p.description)+'</div>':'';
     return '<div class="row"><div style="display:flex;align-items:center;gap:10px"><div><b>'+esc(p.nom)+'</b>'+
       (p.actif?'':' <span class="pill gray">'+T('pro.masquee','masquée')+'</span>')+acBadge+
-      '<div class="muted">'+esc(p.categorie||'')+' · '+p.duree_minutes+' '+T('pro.min','min')+'</div>'+desc+'</div></div>'+
+      '<div class="muted">'+esc(p.categorie||'')+' · '+p.duree_minutes+' '+T('pro.min','min')+
+        (p.duree_blocage?' · ⏳ '+T('pro.pose_liste','agenda bloqué {n} min').replace('{n}',p.duree_blocage):'')+'</div>'+desc+'</div></div>'+
       '<div class="toolbar"><b>'+fmtPrixP(p)+'</b>'+
       '<button class="btn btn-ghost btn-sm" onclick="editPrestation(\''+p.id+'\')">'+T('pro.modifier','Modifier')+'</button>'+
       '<button class="btn btn-ghost btn-sm" aria-label="'+T('common.supprimer','Supprimer')+'" onclick="delPrestation(\''+p.id+'\')">🗑</button></div></div>';
@@ -1203,6 +1219,12 @@ function formPrestation(p){
     '<div class="field"><label id="lbl-prix"></label><input class="inp" type="number" min="0" step="50" id="p-prix" value="'+(p.prix||0)+'"></div>'+
     '<div class="field" id="pmax-box"><label>'+T('pro.f_prix_max','Prix maxi (DA)')+' *</label><input class="inp" type="number" min="0" step="50" id="p-prix-max" value="'+(p.prix_max!=null?p.prix_max:'')+'" placeholder="'+T('pro.f_prix_max_ph','ex : 3000')+'"></div>'+
     '<div class="field"><label>'+T('pro.f_duree','Durée (min)')+' *</label><input class="inp" type="number" id="p-duree" value="'+(p.duree_minutes||30)+'"></div></div>'+
+    // ── Temps de pose : l'agenda se libère avant la fin de la prestation ──
+    '<div class="field" style="background:#FBF7F1;border:1px solid #F3EADD;border-radius:12px;padding:12px 14px">'+
+      '<label style="font-weight:600;font-size:14px"><input type="checkbox" id="p-bloc-actif" '+(p.duree_blocage?'checked':'')+' onchange="majBlocage()"> '+T('pro.f_pose','Temps de pose : libérer l\'agenda avant la fin')+'</label>'+
+      '<div class="muted" style="font-size:12.5px;margin-top:4px">'+T('pro.f_pose_aide','Ex : balayage de 4 h dont 1 h de travail. L\'agenda est bloqué la 1re heure, puis une autre cliente peut être prise pendant la pose. Le RDV reste affiché sur toute sa durée.')+'</div>'+
+      '<div id="bloc-box" style="margin-top:10px;display:'+(p.duree_blocage?'block':'none')+'"><label for="p-bloc">'+T('pro.f_pose_min','Agenda bloqué pendant (min)')+' *</label>'+
+      '<input class="inp" type="number" min="5" step="5" id="p-bloc" value="'+(p.duree_blocage||60)+'" style="max-width:160px"></div></div>'+
     '<div class="field"><label>'+T('pro.f_description','Description (optionnel)')+'</label><textarea class="inp" id="p-desc" rows="3" style="resize:vertical" placeholder="'+T('pro.f_description_ph','Détaillez la prestation, ce qu\'elle inclut…')+'">'+esc(p.description||'')+'</textarea></div>'+
     '<div class="field"><label><input type="checkbox" id="p-actif" '+(p.actif===false?'':'checked')+'> '+T('pro.f_visible','Visible pour les clients')+'</label></div>'+
     // ── Acompte (formule Salon uniquement) ──
@@ -1221,6 +1243,7 @@ function formPrestation(p){
   $('p-save').addEventListener('click', function(){ savePrestation(p.id); });
   majTypePrix();
 }
+function majBlocage(){ $('bloc-box').style.display=$('p-bloc-actif').checked?'block':'none'; }
 function typePrixChoisi(){ var r=document.querySelector('input[name="p-type-prix"]:checked'); return r?r.value:'fixe'; }
 // Libellés et champ « prix maxi » selon le type de prix choisi
 function majTypePrix(){
@@ -1239,12 +1262,18 @@ async function savePrestation(id){
     prix_max:typePrixChoisi()==='fourchette'?(parseFloat($('p-prix-max').value)||null):null,
     description:$('p-desc').value.trim()||null,
     duree_minutes:parseInt($('p-duree').value)||30,
+    duree_blocage:$('p-bloc-actif').checked?(parseInt($('p-bloc').value,10)||0):null,
     actif:$('p-actif').checked,
     acompte_actif:$('p-ac-actif').checked && WAQQTI.formule(STATE.salon).acompte,
     acompte_type:$('p-ac-type').value,
     acompte_valeur:parseFloat($('p-ac-val').value)||0
   };
   if(!payload.nom){ WAQQTI.toast(T('pro.nom_requis','Le nom est requis'),'error'); return; }
+  if(payload.duree_blocage!=null && !(payload.duree_blocage>=5 && payload.duree_blocage<payload.duree_minutes)){
+    WAQQTI.toast(T('pro.err_pose','Le temps bloqué doit être plus court que la durée de la prestation (5 min minimum).'),'error'); $('p-bloc').focus(); return;
+  }
+  // Colonne absente tant que la mise à jour SQL n'est pas faite : on ne l'envoie que si elle sert
+  if(payload.duree_blocage==null && !(STATE.prestations||[]).some(function(x){ return 'duree_blocage' in x; })) delete payload.duree_blocage;
   if(payload.prix_type==='fourchette' && !(payload.prix_max>payload.prix)){ WAQQTI.toast(T('pro.err_prix_max','Le prix maxi doit être supérieur au prix mini.'),'error'); $('p-prix-max').focus(); return; }
   var r = id ? await sb().from('prestations').update(payload).eq('id',id)
              : await sb().from('prestations').insert(payload);
