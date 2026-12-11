@@ -108,6 +108,44 @@
     return m;
   }
 
+  // Temps de pose : minutes pendant lesquelles l'agenda est vraiment bloqué
+  // (duree_blocage vide = toute la durée). Même règle que la base
+  // (public.minutes_bloquees) : une prestation ou un RDV.
+  function minutesBloquees(x) {
+    var d = Number(x && x.duree_minutes) || 30;
+    var b = Number(x && x.duree_blocage) || 0;
+    return b >= 5 && b < d ? b : d;
+  }
+  // La pose s'applique-t-elle à un RDV qui commence à « HH:MM » (heure d'Algérie) ?
+  // Matin = avant 12:00 (même règle que public.pose_applicable).
+  function poseApplicable(periode, hhmm) {
+    var p = String(hhmm || '').split(':'), m = (+p[0]) * 60 + (+p[1] || 0);
+    if (periode === 'matin') return m < 720;
+    if (periode === 'apres_midi') return m >= 720;
+    return true;
+  }
+  // Minutes bloquées par un NOUVEAU RDV de cette prestation commençant à « HH:MM »
+  function blocagePrestation(p, hhmm) {
+    if (!p) return 30;
+    var b = poseApplicable(p.pose_periode, hhmm) ? p.duree_blocage : null;
+    return minutesBloquees({ duree_minutes: p.duree_minutes, duree_blocage: b });
+  }
+  // Limite de clientes en même temps (salons.places_pose en plus des coiffeuses
+  // ou sièges) : true si un nouveau RDV [debutMs, +dureeMin] la dépasserait.
+  // occupation = RDV du jour avec leur durée COMPLÈTE.
+  function depasseLimite(debutMs, dureeMin, occupation, capacite, salon) {
+    var fin = debutMs + (dureeMin || 30) * 60000;
+    var max = capacite + ((salon && salon.places_pose != null) ? Number(salon.places_pose) : 1);
+    var rows = (occupation || []).map(function (r) {
+      var d = Date.parse(r.date_rdv); return [d, d + (Number(r.duree_minutes) || 30) * 60000];
+    });
+    var points = [debutMs].concat(rows.map(function (r) { return r[0]; })
+      .filter(function (d) { return d > debutMs && d < fin; }));
+    return points.some(function (t) {
+      return rows.filter(function (r) { return r[0] <= t && r[1] > t; }).length + 1 > max;
+    });
+  }
+
   // Petit toast global (non bloquant)
   function toast(message, type) {
     var el = document.createElement('div');
@@ -337,6 +375,10 @@
     montantPrestation: montantPrestation,
     prixPrestation: prixPrestation,
     prixPrestationHTML: prixPrestationHTML,
+    minutesBloquees: minutesBloquees,
+    poseApplicable: poseApplicable,
+    blocagePrestation: blocagePrestation,
+    depasseLimite: depasseLimite,
     toast: toast,
     verifierAcces: verifierAcces,
     joursAvantEcheance: joursAvantEcheance,

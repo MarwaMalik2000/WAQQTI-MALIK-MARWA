@@ -190,8 +190,13 @@
   // Même règle que la réservation en ligne : un membre choisi = occupé dès
   // qu'un de ses RDV chevauche ; « peu importe » = plein quand tous les
   // sièges / membres sont pris. Salon « à la journée » : places du jour.
+  // Temps de pose : seul le temps bloqué (duree_blocage) occupe l'agenda.
+  function bloque(x) {
+    var d = Number(x && x.duree_minutes) || 30, b = Number(x && x.duree_blocage) || 0;
+    return b >= 5 && b < d ? b : d;
+  }
   function conflits(row, existants, salon, nbEmployes) {
-    var debut = Date.parse(row.date_rdv), fin = debut + (Number(row.duree_minutes) || 30) * 60000;
+    var debut = Date.parse(row.date_rdv), fin = debut + bloque(row) * 60000;
     var autres = (existants || []).filter(function (x) {
       return x.id !== row.id && x.statut !== 'annule' && x.statut !== 'no_show';
     });
@@ -202,11 +207,28 @@
       return memeJour.length >= cap ? memeJour : [];
     }
     var chev = autres.filter(function (x) {
-      var d = Date.parse(x.date_rdv), f = d + (Number(x.duree_minutes) || 30) * 60000;
+      var d = Date.parse(x.date_rdv), f = d + bloque(x) * 60000;
       return debut < f && fin > d;
     });
-    if (row.employe_id) return chev.filter(function (x) { return x.employe_id === row.employe_id; });
-    return chev.length >= cap ? chev : [];
+    var res = row.employe_id ? chev.filter(function (x) { return x.employe_id === row.employe_id; })
+                             : (chev.length >= cap ? chev : []);
+    if (res.length) return res;
+    // Temps de pose : jamais plus de clientes en même temps que
+    // (coiffeuses ou sièges) + salons.places_pose (même règle que la base).
+    var max = (nbEmployes > 0 ? nbEmployes : sieges) + (salon && salon.places_pose != null ? Number(salon.places_pose) : 1);
+    var finTot = debut + (Number(row.duree_minutes) || 30) * 60000;
+    var enCours = function (t) {
+      return autres.filter(function (x) {
+        var d = Date.parse(x.date_rdv); return d <= t && d + (Number(x.duree_minutes) || 30) * 60000 > t;
+      });
+    };
+    var points = [debut].concat(autres.map(function (x) { return Date.parse(x.date_rdv); })
+      .filter(function (d) { return d > debut && d < finTot; }));
+    for (var i = 0; i < points.length; i++) {
+      var ec = enCours(points[i]);
+      if (ec.length + 1 > max) return ec;
+    }
+    return [];
   }
   function listeConflits(salonId) { return lire(salonId + ':conflits', []); }
   function ignorerConflit(salonId, id) {
@@ -294,7 +316,7 @@
           if (op.op === 'ajout') {
             var j = ymd(op.row.date_rdv);
             var q = await delai(sb().from('reservations')
-              .select('id,client_nom,client_telephone,date_rdv,duree_minutes,employe_id,statut,prestation_nom,source')
+              .select('*')
               .eq('salon_id', salonId).gte('date_rdv', debutJour(j)).lte('date_rdv', finJour(j)), 10000);
             if (q.error) { if (estErreurReseau(q.error)) { res.reseau = true; break; } throw q.error; }
             var deja = (q.data || []).some(function (x) { return x.id === op.id; });

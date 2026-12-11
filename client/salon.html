@@ -10,8 +10,8 @@
   <link href="https://fonts.googleapis.com/css2?family=Amiri:wght@700&family=Tajawal:wght@400;500;700&display=swap" rel="stylesheet"/>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.0/dist/umd/supabase.js"></script>
   <!-- Moteur de traduction FR / AR (dans le <head>) -->
-  <script src="/assets/i18n.js?v=20261211p"></script>
-  <script src="/assets/config.js?v=20261211p" defer></script>
+  <script src="/assets/i18n.js?v=20261211t"></script>
+  <script src="/assets/config.js?v=20261211t" defer></script>
   <style>
     :root {
       --or:#F68423; --or-dk:#D26F1A; --or-lt:#F5B865;
@@ -1784,6 +1784,12 @@ async function generateSlots() {
     existingRdvs = res.data || [];
   }
  
+  // Temps de pose : RDV du jour avec leur durée complète, pour ne jamais
+  // dépasser le nombre de clientes en même temps (coiffeuses + places_pose).
+  let occupation = null;
+  const oc = await WAQQTI.supabase.rpc('get_occupation', { p_salon_id: reservation.salonId, p_jour: reservation.date });
+  if (!oc.error && Array.isArray(oc.data)) occupation = oc.data;
+
   // Créneaux possibles — générés selon les horaires du salon
   const s = reservation.salon || {};
   const t2m = (t) => { const p = String(t).split(':'); return (+p[0]) * 60 + (+p[1]); };
@@ -1819,7 +1825,16 @@ async function generateSlots() {
   // Identifier les créneaux pris
   const isSlotTaken = (slot) => {
     const slotStart = new Date(`${reservation.date}T${slot}:00+01:00`);
-    const slotEnd = new Date(slotStart.getTime() + reservation.duree * 60000);
+    // Temps de pose : seul le temps bloqué compte (les RDV existants arrivent
+    // déjà réduits à leur temps bloqué par get_creneaux_pris).
+    const bloc = reservation.prestationObj ? WAQQTI.blocagePrestation(reservation.prestationObj, slot) : (reservation.duree || 30);
+    const slotEnd = new Date(slotStart.getTime() + bloc * 60000);
+    // Pendant une pose : jamais plus de clientes en même temps que la limite du salon
+    if (occupation) {
+      const nbEq = reservation.nbEmployes || 0;
+      const cap = nbEq > 0 ? nbEq : ((reservation.salon && reservation.salon.nb_sieges) || 1);
+      if (WAQQTI.depasseLimite(slotStart.getTime(), reservation.duree, occupation, cap, reservation.salon)) return true;
+    }
     const overlaps = (existingRdvs || []).filter(r => {
       const rStart = new Date(r.date_rdv);
       const rEnd = new Date(rStart.getTime() + r.duree_minutes * 60000);
