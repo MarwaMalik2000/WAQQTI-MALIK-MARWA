@@ -11,8 +11,8 @@
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.0/dist/umd/supabase.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
   <!-- i18n.js dans le <head> (obligatoire : jourCourt() utilisé au chargement) -->
-  <script src="../assets/i18n.js?v=20261210c"></script>
-  <script src="../assets/config.js?v=20261210" defer></script>
+  <script src="../assets/i18n.js?v=20261211p"></script>
+  <script src="../assets/config.js?v=20261211p" defer></script>
   <script src="../assets/agenda-local.js?v=20261210m" defer></script>
   <style>
     :root{
@@ -148,6 +148,12 @@
     [dir=rtl] select.inp{padding-right:14px;padding-left:40px;background-position:left 15px center}
     input.inp:focus,select.inp:focus,textarea.inp:focus{outline:none;border-color:var(--or);background:#fff;box-shadow:0 0 0 4px rgba(246,132,35,.1)}
     .field-grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+    .seg-prix{display:flex;flex-wrap:wrap;gap:8px}
+    .seg-prix .seg-opt{position:relative;cursor:pointer}
+    .seg-prix .seg-opt input{position:absolute;opacity:0;pointer-events:none}
+    .seg-prix .seg-opt span{display:inline-block;padding:9px 14px;border:1.5px solid var(--cream2);border-radius:50px;font-size:13.5px;font-weight:600;background:#fff;color:var(--brun);transition:background .15s,border-color .15s,color .15s}
+    .seg-prix .seg-opt input:checked+span{background:var(--or);border-color:var(--or);color:#fff}
+    .seg-prix .seg-opt input:focus-visible+span{outline:2px solid var(--or-dk);outline-offset:2px}
     .toolbar{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
     .empty{text-align:center;color:var(--brun-l);padding:40px 20px;font-size:15px}
     .card h3{color:var(--brun)}
@@ -316,7 +322,7 @@ function esc(s){ return String(s==null?'':s).replace(/[&<>"]/g,function(c){
   return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]; }); }
 // Prix isolé en LTR (évite l'inversion des chiffres en arabe)
 function fmtPrix(n){ var v = window.WAQQTI ? WAQQTI.formatPrix(n) : (n+' DA'); return '<bdi dir="ltr">'+v+'</bdi>'; }
-function fmtPrixP(p){ return (p.prix_max!=null && Number(p.prix_max)>Number(p.prix)) ? (fmtPrix(p.prix)+' – '+fmtPrix(p.prix_max)) : fmtPrix(p.prix); }
+function fmtPrixP(p){ return WAQQTI.prixPrestation(p); }
 // Dates/heures TOUJOURS en heure d'Algérie (peu importe le fuseau du gérant)
 var TZ='Africa/Algiers';
 function algJour(iso){ return new Date(iso).toLocaleDateString('en-CA',{timeZone:TZ}); }       // YYYY-MM-DD
@@ -889,7 +895,7 @@ async function formRdv(jour){
   var journee=STATE.salon.mode_reservation==='journee';
   var off=horsLigne();
   var optsP='<option value="">'+T('pro.rdv_choisir','— Choisir —')+'</option>'+
-    prest.map(function(p){ return '<option value="'+p.id+'">'+esc(p.nom)+' · '+(p.duree_minutes||30)+' min · '+esc(WAQQTI.formatPrix(p.prix))+'</option>'; }).join('')+
+    prest.map(function(p){ return '<option value="'+p.id+'">'+esc(p.nom)+' · '+(p.duree_minutes||30)+' min · '+esc(WAQQTI.prixPrestation(p))+'</option>'; }).join('')+
     '<option value="__autre">'+T('pro.rdv_autre','Autre (saisie libre)')+'</option>';
   var champMembre=emps.length
     ? '<div class="field"><label for="r-emp">'+T('pro.rdv_membre','Avec')+'</label><select class="inp" id="r-emp"><option value="">'+T('pro.rdv_peu_importe','Peu importe')+'</option>'+
@@ -1187,11 +1193,16 @@ function formPrestation(p){
     '<div class="field-grid">'+
     '<div class="field"><label>'+T('pro.f_categorie','Catégorie')+'</label><input class="inp" id="p-cat" value="'+esc(p.categorie||'Général')+'"></div>'+
     '<div class="field"><label>'+T('pro.f_ordre','Ordre')+'</label><input class="inp" type="number" id="p-ordre" value="'+(p.ordre||0)+'"></div></div>'+
+    '<div class="field"><label>'+T('pro.f_type_prix','Type de prix')+'</label>'+
+      '<div class="seg-prix" role="radiogroup" id="p-type-prix">'+
+      [['fixe',T('pro.prix_fixe','Prix fixe')],['a_partir',T('pro.prix_a_partir','À partir de…')],['fourchette',T('pro.prix_fourchette','Fourchette (min – max)')]].map(function(o){
+        return '<label class="seg-opt"><input type="radio" name="p-type-prix" value="'+o[0]+'"'+(WAQQTI.typePrix(p)===o[0]?' checked':'')+' onchange="majTypePrix()"><span>'+o[1]+'</span></label>';
+      }).join('')+'</div>'+
+      '<div class="muted" style="font-size:12.5px;margin-top:6px">'+T('pro.prix_aide','C’est ce que le client voit sur votre page. L’acompte en % est calculé sur le prix fixe ou le prix mini.')+'</div></div>'+
     '<div class="field-grid">'+
-    '<div class="field"><label id="lbl-prix">'+(p.prix_max!=null?T('pro.f_prix_min','Prix mini (DA)'):T('pro.f_prix','Prix (DA)'))+' *</label><input class="inp" type="number" id="p-prix" value="'+(p.prix||0)+'"></div>'+
+    '<div class="field"><label id="lbl-prix"></label><input class="inp" type="number" min="0" step="50" id="p-prix" value="'+(p.prix||0)+'"></div>'+
+    '<div class="field" id="pmax-box"><label>'+T('pro.f_prix_max','Prix maxi (DA)')+' *</label><input class="inp" type="number" min="0" step="50" id="p-prix-max" value="'+(p.prix_max!=null?p.prix_max:'')+'" placeholder="'+T('pro.f_prix_max_ph','ex : 3000')+'"></div>'+
     '<div class="field"><label>'+T('pro.f_duree','Durée (min)')+' *</label><input class="inp" type="number" id="p-duree" value="'+(p.duree_minutes||30)+'"></div></div>'+
-    '<div class="field"><label><input type="checkbox" id="p-fourchette" '+(p.prix_max!=null?'checked':'')+' onchange="document.getElementById(\'pmax-box\').style.display=this.checked?\'block\':\'none\';document.getElementById(\'lbl-prix\').textContent=this.checked?(window.WQ&&WQ.t(\'pro.f_prix_min\')!=\'pro.f_prix_min\'?WQ.t(\'pro.f_prix_min\'):\'Prix mini (DA)\')+\' *\':(window.WQ&&WQ.t(\'pro.f_prix\')!=\'pro.f_prix\'?WQ.t(\'pro.f_prix\'):\'Prix (DA)\')+\' *\'"> '+T('pro.f_fourchette','Prix variable (fourchette)')+'</label></div>'+
-    '<div class="field" id="pmax-box" style="display:'+(p.prix_max!=null?'block':'none')+'"><label>'+T('pro.f_prix_max','Prix maxi (DA)')+'</label><input class="inp" type="number" id="p-prix-max" value="'+(p.prix_max!=null?p.prix_max:'')+'" placeholder="'+T('pro.f_prix_max_ph','ex : 3000')+'"></div>'+
     '<div class="field"><label>'+T('pro.f_description','Description (optionnel)')+'</label><textarea class="inp" id="p-desc" rows="3" style="resize:vertical" placeholder="'+T('pro.f_description_ph','Détaillez la prestation, ce qu\'elle inclut…')+'">'+esc(p.description||'')+'</textarea></div>'+
     '<div class="field"><label><input type="checkbox" id="p-actif" '+(p.actif===false?'':'checked')+'> '+T('pro.f_visible','Visible pour les clients')+'</label></div>'+
     // ── Acompte (formule Salon uniquement) ──
@@ -1208,6 +1219,14 @@ function formPrestation(p){
     '</div></div>'+
     '<button class="btn" id="p-save">'+T('common.enregistrer','Enregistrer')+'</button></div>';
   $('p-save').addEventListener('click', function(){ savePrestation(p.id); });
+  majTypePrix();
+}
+function typePrixChoisi(){ var r=document.querySelector('input[name="p-type-prix"]:checked'); return r?r.value:'fixe'; }
+// Libellés et champ « prix maxi » selon le type de prix choisi
+function majTypePrix(){
+  var t=typePrixChoisi();
+  $('lbl-prix').textContent=(t==='fourchette'?T('pro.f_prix_min','Prix mini (DA)'):t==='a_partir'?T('pro.f_prix_depart','Prix de départ (DA)'):T('pro.f_prix','Prix (DA)'))+' *';
+  $('pmax-box').style.display=t==='fourchette'?'block':'none';
 }
 async function savePrestation(id){
   var payload={
@@ -1215,8 +1234,9 @@ async function savePrestation(id){
     nom:$('p-nom').value.trim(),
     categorie:$('p-cat').value.trim()||'Général',
     ordre:parseInt($('p-ordre').value)||0,
-    prix:parseFloat($('p-prix').value)||0,
-    prix_max:($('p-fourchette').checked && $('p-prix-max').value!=='')?(parseFloat($('p-prix-max').value)||null):null,
+    prix:Math.max(0,parseFloat($('p-prix').value)||0),
+    prix_type:typePrixChoisi(),
+    prix_max:typePrixChoisi()==='fourchette'?(parseFloat($('p-prix-max').value)||null):null,
     description:$('p-desc').value.trim()||null,
     duree_minutes:parseInt($('p-duree').value)||30,
     actif:$('p-actif').checked,
@@ -1225,6 +1245,7 @@ async function savePrestation(id){
     acompte_valeur:parseFloat($('p-ac-val').value)||0
   };
   if(!payload.nom){ WAQQTI.toast(T('pro.nom_requis','Le nom est requis'),'error'); return; }
+  if(payload.prix_type==='fourchette' && !(payload.prix_max>payload.prix)){ WAQQTI.toast(T('pro.err_prix_max','Le prix maxi doit être supérieur au prix mini.'),'error'); $('p-prix-max').focus(); return; }
   var r = id ? await sb().from('prestations').update(payload).eq('id',id)
              : await sb().from('prestations').insert(payload);
   if(r.error){ WAQQTI.toast(r.error.message,'error'); return; }

@@ -10,8 +10,8 @@
   <link href="https://fonts.googleapis.com/css2?family=Amiri:wght@700&family=Tajawal:wght@400;500;700&display=swap" rel="stylesheet"/>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.0/dist/umd/supabase.js"></script>
   <!-- Moteur de traduction FR / AR (dans le <head>) -->
-  <script src="/assets/i18n.js?v=20261210c"></script>
-  <script src="/assets/config.js?v=20261210" defer></script>
+  <script src="/assets/i18n.js?v=20261211p"></script>
+  <script src="/assets/config.js?v=20261211p" defer></script>
   <style>
     :root {
       --or:#F68423; --or-dk:#D26F1A; --or-lt:#F5B865;
@@ -216,8 +216,14 @@
     .prest-price {
       font-family:'Cormorant Garamond',serif;
       font-size:22px; font-weight:700; color:var(--or);
-      margin-left:16px;
+      margin-left:16px; text-align:right; white-space:nowrap; line-height:1.1;
     }
+    .prest-price .prix-mention {
+      display:block; font-family:'DM Sans',sans-serif; font-size:11px; font-weight:600;
+      letter-spacing:.04em; text-transform:uppercase; color:var(--brun-l); margin-bottom:2px;
+    }
+    [dir="rtl"] .prest-price { margin-left:0; margin-right:16px; text-align:left }
+    [dir="rtl"] .prest-price .prix-mention { direction:rtl; text-transform:none; font-family:'Tajawal',sans-serif; font-size:12px }
 
     /* ── EMPLOYÉS (agendas par membre de l'équipe) ── */
     .employes-grid {
@@ -915,7 +921,9 @@ function showStatusScreen(resa){
   document.getElementById('confirm-heure').textContent =
     (reservation.salon && reservation.salon.mode_reservation === 'journee') ? T('book.journee','Journée') : (reservation.heure || '');
   document.getElementById('confirm-emp').textContent = T('booking.premier_dispo','Premier disponible');
-  document.getElementById('confirm-prix').textContent = Number(resa.prix||0).toLocaleString('fr') + ' DA';
+  // Prix affiché comme sur la fiche (fixe / à partir de / fourchette) si la prestation est connue
+  var pr = (window.__PRESTS||[]).find(function(x){ return x.id === resa.prestation_id; });
+  document.getElementById('confirm-prix').textContent = pr ? WAQQTI.prixPrestation(pr) : WAQQTI.formatPrix(resa.prix||0);
   updateStatusVisual(resa.acompte_statut);
   renderAcompteZone(resa.acompte_statut, !!resa.justificatif_url);
   renderConfirmActions();
@@ -1367,9 +1375,7 @@ function prestItemEl(p){
   const dureeLabel = p.duree_minutes >= 60
     ? `${Math.floor(p.duree_minutes/60)}h${p.duree_minutes % 60 ? (p.duree_minutes%60).toString().padStart(2,'0') : '00'}`
     : `${p.duree_minutes}${(window.WQ&&WQ.getLang&&WQ.getLang()==='ar')?' د':'min'}`;
-  const prixStr = (p.prix_max!=null && Number(p.prix_max)>Number(p.prix))
-    ? `<bdi dir="ltr">${Number(p.prix).toLocaleString('fr')}–${Number(p.prix_max).toLocaleString('fr')} DA</bdi>`
-    : `<bdi dir="ltr">${Number(p.prix).toLocaleString('fr')} DA</bdi>`;
+  const prixStr = WAQQTI.prixPrestationHTML(p);
   const descStr = p.description
     ? `<div class="prest-desc" style="font-size:12.5px;color:var(--brun-l);margin-top:4px;line-height:1.45">${escHtml(p.description)}</div>`
     : '';
@@ -1417,7 +1423,7 @@ function selectPrestation(item, p) {
     : '';
   document.getElementById('recap-label').textContent = T('book.recap_prestation','Prestation choisie');
   document.getElementById('recap-value').textContent =
-    `${p.nom} · ${Number(p.prix).toLocaleString('fr')} DA${acompteTxt}`;
+    `${p.nom} · ${WAQQTI.prixPrestation(p)}${acompteTxt}`;
   document.getElementById('recap-bar').classList.add('visible');
   document.getElementById('btn-next').disabled = false;
 }
@@ -2037,7 +2043,7 @@ async function confirmReservation() {
   document.getElementById('confirm-heure').textContent =
     (reservation.salon && reservation.salon.mode_reservation === 'journee') ? T('book.journee','Journée') : reservation.heure;
   document.getElementById('confirm-emp').textContent = reservation.employeNom || T('booking.premier_dispo','Premier disponible');
-  document.getElementById('confirm-prix').textContent = reservation.prix.toLocaleString('fr') + ' DA';
+  document.getElementById('confirm-prix').textContent = reservation.prestationObj ? WAQQTI.prixPrestation(reservation.prestationObj) : WAQQTI.formatPrix(reservation.prix||0);
  
   updateStatusVisual(data.acompte_statut);
   renderAcompteZone(data.acompte_statut, !!data.justificatif_url);

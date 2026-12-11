@@ -70,6 +70,44 @@
     return Number(n).toLocaleString('fr-DZ').replace(/ | /g, ' ') + ' DA';
   }
 
+  /* Prix d'une prestation : 3 façons de l'afficher (colonne prix_type)
+       'fixe'       → 2 500 DA
+       'a_partir'   → À partir de 2 500 DA        (prix = prix de départ)
+       'fourchette' → 2 000 – 3 500 DA            (prix = mini, prix_max = maxi)
+     La réservation, les stats et l'acompte en % se basent toujours sur
+     « prix » (le prix fixe ou le minimum). Sans prix_type (ancienne base),
+     un prix_max supérieur au prix vaut fourchette. */
+  function typePrix(p) {
+    if (!p) return 'fixe';
+    var fourchetteOk = p.prix_max != null && Number(p.prix_max) > Number(p.prix);
+    if (p.prix_type === 'a_partir') return 'a_partir';
+    if (p.prix_type === 'fourchette') return fourchetteOk ? 'fourchette' : 'a_partir';
+    if (p.prix_type === 'fixe') return 'fixe';
+    return fourchetteOk ? 'fourchette' : 'fixe';
+  }
+  function trPrix(k, fr) {
+    if (window.WQ && WQ.t) { var v = WQ.t(k); if (v && v !== k) return v; }
+    return fr;
+  }
+  function nombreDA(n) { return Number(n || 0).toLocaleString('fr-DZ').replace(/ | /g, ' '); }
+  // Montant seul (sans la mention « à partir de ») : « 2 500 DA » ou « 2 000 – 3 500 DA »
+  function montantPrestation(p) {
+    if (!p) return '—';
+    if (typePrix(p) === 'fourchette') return nombreDA(p.prix) + ' – ' + nombreDA(p.prix_max) + ' DA';
+    return formatPrix(p.prix || 0);
+  }
+  // Texte complet, pour un textContent : « À partir de 2 500 DA »
+  function prixPrestation(p) {
+    if (typePrix(p) === 'a_partir') return trPrix('prix.a_partir', 'À partir de') + ' ' + montantPrestation(p);
+    return montantPrestation(p);
+  }
+  // Version HTML : le montant reste lisible (LTR) même en arabe
+  function prixPrestationHTML(p) {
+    var m = '<bdi dir="ltr">' + montantPrestation(p) + '</bdi>';
+    if (typePrix(p) === 'a_partir') return '<span class="prix-mention">' + trPrix('prix.a_partir', 'À partir de') + '</span> ' + m;
+    return m;
+  }
+
   // Petit toast global (non bloquant)
   function toast(message, type) {
     var el = document.createElement('div');
@@ -295,6 +333,10 @@
     formatPhone: formatPhone,
     displayPhone: displayPhone,
     formatPrix: formatPrix,
+    typePrix: typePrix,
+    montantPrestation: montantPrestation,
+    prixPrestation: prixPrestation,
+    prixPrestationHTML: prixPrestationHTML,
     toast: toast,
     verifierAcces: verifierAcces,
     joursAvantEcheance: joursAvantEcheance,
