@@ -11,9 +11,9 @@
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.0/dist/umd/supabase.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
   <!-- i18n.js dans le <head> (obligatoire : jourCourt() utilisé au chargement) -->
-  <script src="../assets/i18n.js?v=20261211t"></script>
+  <script src="../assets/i18n.js?v=20261211w"></script>
   <script src="../assets/config.js?v=20261211t" defer></script>
-  <script src="../assets/agenda-local.js?v=20261211t" defer></script>
+  <script src="../assets/agenda-local.js?v=20261211w" defer></script>
   <style>
     :root{
       --or:#F68423; --or-dk:#D26F1A; --or-lt:#F5B865;
@@ -187,6 +187,60 @@
       .field-grid{grid-template-columns:1fr}
     }
     /* Accessibilité : coupe les animations si demandé au niveau système */
+    /* ── Agenda : sélecteur Jour / Semaine / Mois ── */
+    .seg-vue{display:inline-flex;gap:4px;padding:4px;background:#fff;border:1px solid var(--line);border-radius:50px}
+    .seg-vue .btn-sm{padding:7px 14px}
+    /* ── Agenda : vue Semaine ── */
+    .sem-nav{justify-content:center;margin-bottom:14px}
+    .sem-titre{min-width:220px;text-align:center;font-size:17px;font-family:'Cormorant Garamond',serif}
+    [dir="rtl"] .sens{display:inline-block;transform:scaleX(-1)}
+    .sg-card{padding:14px 12px 10px}
+    .sg{display:grid;grid-template-columns:52px repeat(7,minmax(0,1fr));grid-template-rows:auto var(--sg-h)}
+    .sg-coin{border-bottom:1px solid var(--line)}
+    .sg-tete{background:none;border:0;border-bottom:1px solid var(--line);padding:6px 2px 8px;cursor:pointer;font-family:inherit;color:var(--brun);display:flex;flex-direction:column;align-items:center;gap:1px;border-radius:12px 12px 0 0;transition:background .15s var(--ease)}
+    .sg-tete:hover{background:#FFF6EE}
+    .sg-jn{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--brun-l)}
+    .sg-jd{font-family:'Cormorant Garamond',serif;font-size:24px;font-weight:700;line-height:1.1}
+    .sg-jc{font-size:11px;color:var(--or-dk);font-weight:700;min-height:14px}
+    .sg-tete.auj .sg-jd{color:#fff;background:var(--or);border-radius:50%;width:34px;height:34px;display:flex;align-items:center;justify-content:center;font-size:19px}
+    .sg-gout{position:relative}
+    .sg-h{position:absolute;inset-inline-end:8px;transform:translateY(-50%);font-size:11px;color:var(--brun-l);font-variant-numeric:tabular-nums}
+    .sg-h:first-child{transform:none}
+    .sg-col{position:relative;border-inline-start:1px solid var(--line);cursor:copy;
+      background-image:repeating-linear-gradient(to bottom,transparent 0,transparent 55px,var(--line) 55px,var(--line) 56px)}
+    .sg-col.auj{background-color:#FFFaf5}
+    .sg-col:hover{background-color:#FFF8F1}
+    .sg-now{position:absolute;inset-inline:0;height:2px;background:var(--red);z-index:3;pointer-events:none}
+    .sg-now::before{content:'';position:absolute;inset-inline-start:-4px;top:-3px;width:8px;height:8px;border-radius:50%;background:var(--red)}
+    .ev{position:absolute;z-index:2;overflow:hidden;border-radius:8px;padding:4px 6px;font-size:12px;line-height:1.3;cursor:pointer;
+      background:#FFF1E3;border:1px solid #F8C99B;border-inline-start:3px solid var(--or);color:var(--brun);
+      transition:box-shadow .15s var(--ease),transform .15s var(--ease)}
+    .ev:hover,.ev:focus-visible{box-shadow:var(--sh-md);z-index:4}
+    .ev-in{position:relative;z-index:1;display:block}
+    .ev-l{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--brun-l)}
+    .ev-emp{font-weight:600;color:var(--or-dk)}
+    .ev.court .ev-l{display:none}
+    .ev.court .ev-in{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    .ev.att{background:#FFF8EF;border-style:dashed;border-inline-start-style:solid;border-inline-start-color:var(--or-lt)}
+    .ev.fini{background:#F3EFE9;border-color:#E2D9CD;border-inline-start-color:#BBA992;color:var(--brun-l)}
+    .ev.file{background:#FFFBF6;border-style:dashed;border-inline-start-color:var(--brun-l)}
+    .ev.err{background:#FDECEC;border-color:#F3B9B9;border-inline-start-color:var(--red)}
+    /* Temps de pose : la fin du RDV ne bloque plus l'agenda */
+    .ev-pose{position:absolute;inset-inline:0;bottom:0;border-top:1px dashed #E7B285;
+      background:repeating-linear-gradient(135deg,rgba(255,255,255,.75) 0 5px,transparent 5px 10px)}
+    .sg-aide{text-align:center;margin-top:10px}
+    .sl{display:none}
+    .sl-jour{padding:14px 16px;margin-bottom:12px}
+    .sl-jour.auj{box-shadow:inset 0 0 0 2px var(--or),var(--sh)}
+    .sl-tete{display:flex;width:100%;justify-content:space-between;align-items:baseline;gap:10px;background:none;border:0;padding:0 0 8px;cursor:pointer;font-family:inherit;color:var(--brun);font-size:15px;text-align:start}
+    .sl-rdv.ev{position:relative;display:flex;justify-content:space-between;align-items:flex-start;gap:10px;margin-top:8px;padding:8px 10px;font-size:13px}
+    .sl-p{font-weight:700;color:var(--or-dk);white-space:nowrap}
+    .sl-add{margin-top:10px}
+    .sl.sl-toujours{display:block}
+    @media(max-width:900px){
+      .sg-card{display:none}
+      .sl{display:block}
+    }
     @media (prefers-reduced-motion: reduce){
       html{scroll-behavior:auto}
       #login,#login::before,#login::after,.login-card,.login-card::before,
@@ -556,7 +610,7 @@ async function apresRetourReseau(){
         majNavFormations(); majBadgeAcomptes();
       }
     }
-    if(STATE.view==='agenda' && $('agenda-date')) loadAgenda($('agenda-date').value);
+    rafraichirAgenda();
   } finally { retourEnCours=false; }
 }
 function nbActifsEquipe(){
@@ -570,7 +624,7 @@ async function synchroAgenda(){
   if(res.conflits) WAQQTI.toast(T('pro.off_conflits_toast','Attention : {n} RDV sur un créneau pris entre-temps. Voir l\'agenda.').replace('{n}',res.conflits),'warn');
   if(res.erreurs) WAQQTI.toast(T('pro.off_refuses','{n} RDV refusé(s) par le serveur. Voir l\'agenda.').replace('{n}',res.erreurs),'error');
   majBarreReseau();
-  if(STATE.view==='agenda' && $('agenda-date') && (res.envoyes||res.erreurs)) loadAgenda($('agenda-date').value);
+  if(res.envoyes||res.erreurs) rafraichirAgenda();
 }
 function majBarreReseau(){
   var b=$('net-bar'); if(!b || !STATE.salon || !window.WQAgenda) return;
@@ -630,7 +684,24 @@ function switchView(view){
   }catch(e){ erreurChargement(e); }
 }
  
-/* ════════════ AGENDA (Jour / Mois) ════════════ */
+/* ════════════ AGENDA (Jour / Semaine / Mois) ════════════ */
+// Vue préférée du gérant, retenue sur cet appareil
+var VUE_KEY='wq_agenda_vue';
+function vuePref(){ try{ return localStorage.getItem(VUE_KEY)||'jour'; }catch(e){ return 'jour'; } }
+function setVuePref(v){ STATE.agendaVue=v; try{ localStorage.setItem(VUE_KEY,v); }catch(e){} }
+function ongletsAgenda(v){
+  ['jour','semaine','mois'].forEach(function(k){
+    var b=$('tab-'+k); if(!b) return;
+    b.className=(k===v?'btn':'btn btn-ghost')+' btn-sm';
+    b.setAttribute('aria-pressed', k===v?'true':'false');
+  });
+}
+// Recharge la vue affichée (après une synchro, un RDV terminé/annulé…)
+function rafraichirAgenda(){
+  if(STATE.view!=='agenda') return;
+  if($('agenda-date')) loadAgenda($('agenda-date').value);
+  else if(STATE.agendaVue==='semaine' && $('sem-nav') && STATE.semaine) loadSemaine(STATE.semaine);
+}
 async function viewAgenda(){
   var main=$('main');
   var today=algJour(new Date()); // jour courant en heure d'Algérie (pas UTC)
@@ -641,17 +712,24 @@ async function viewAgenda(){
     : '';
   main.innerHTML = aboBanner() + geoBanner + '<div id="quota-banner"></div>' + '<div class="page-head"><h1>'+T('pro.agenda','Agenda')+'</h1>'+
     '<div class="toolbar">'+
-      '<button class="btn btn-sm" id="tab-jour">'+T('pro.jour','Jour')+'</button>'+
-      '<button class="btn btn-ghost btn-sm" id="tab-mois">'+T('pro.mois','Mois')+'</button>'+
+      '<div class="seg-vue" role="group" aria-label="'+esc(T('pro.vue_agenda','Affichage de l\'agenda'))+'">'+
+        '<button class="btn btn-sm" id="tab-jour">'+T('pro.jour','Jour')+'</button>'+
+        '<button class="btn btn-ghost btn-sm" id="tab-semaine">'+T('pro.semaine','Semaine')+'</button>'+
+        '<button class="btn btn-ghost btn-sm" id="tab-mois">'+T('pro.mois','Mois')+'</button>'+
+      '</div>'+
       '<button class="btn btn-sm" id="btn-nouveau-rdv">'+T('pro.rdv_nouveau','+ Nouveau RDV')+'</button>'+
     '</div></div>'+
     '<div id="agenda-controls"></div>'+
     '<div id="agenda-body"><div class="empty">'+T('common.chargement','Chargement…')+'</div></div>';
-  $('tab-jour').addEventListener('click', function(){ showJour(today); });
+  $('tab-jour').addEventListener('click', function(){ showJour(STATE.agendaVue==='semaine'&&STATE.semaine?jourDansSemaine(STATE.semaine):today); });
+  $('tab-semaine').addEventListener('click', function(){ showSemaine(lundiDe(($('agenda-date')&&$('agenda-date').value)||today)); });
   $('tab-mois').addEventListener('click', function(){ var d=new Date(); showMois(d.getFullYear(), d.getMonth()); });
-  $('btn-nouveau-rdv').addEventListener('click', function(){ formRdv(($('agenda-date')&&$('agenda-date').value)||today); });
+  $('btn-nouveau-rdv').addEventListener('click', function(){
+    var j=($('agenda-date')&&$('agenda-date').value)||(STATE.agendaVue==='semaine'&&STATE.semaine?jourDansSemaine(STATE.semaine):today);
+    formRdv(j);
+  });
   var j0=STATE.jourApres||today; STATE.jourApres=null;
-  showJour(j0);
+  if(vuePref()==='semaine') showSemaine(lundiDe(j0)); else showJour(j0);
   renderQuotaBanner();
 }
 /* ---- Échéance d'abonnement : rappel 5 jours avant, puis retard (3 j de grâce) ---- */
@@ -692,14 +770,14 @@ async function renderQuotaBanner(){
     '<button class="btn btn-sm" onclick="switchView(\'abonnement\')">'+T('pro.voir_formules','Voir les formules')+'</button></div>';
 }
 function showJour(dateStr){
-  $('tab-jour').className='btn btn-sm'; $('tab-mois').className='btn btn-ghost btn-sm';
+  setVuePref('jour'); ongletsAgenda('jour');
   $('agenda-controls').innerHTML='<input type="date" class="inp" id="agenda-date" style="width:auto" value="'+dateStr+'">';
   $('agenda-date').addEventListener('change', function(){ loadAgenda(this.value); });
   loadAgenda(dateStr);
 }
 var MOIS_NOMS=['janvier','février','mars','avril','mai','juin','juillet','août','septembre','octobre','novembre','décembre'];
 function showMois(y,m){
-  $('tab-jour').className='btn btn-ghost btn-sm'; $('tab-mois').className='btn btn-sm';
+  STATE.agendaVue='mois'; ongletsAgenda('mois');
   $('agenda-controls').innerHTML='<div class="toolbar" style="justify-content:center;margin-bottom:14px">'+
     '<button class="btn btn-ghost btn-sm" id="m-prev" aria-label="'+T('pro.mois_prec','Mois précédent')+'">◀</button>'+
     '<b style="min-width:170px;text-align:center;font-size:17px;font-family:\'Cormorant Garamond\',serif">'+(window.WQ?WQ.moisNom(m):MOIS_NOMS[m])+' '+y+'</b>'+
@@ -756,6 +834,182 @@ async function loadMois(y,m){
     '<div style="display:grid;grid-template-columns:repeat(7,1fr);gap:6px">'+cells+'</div>'+
     '<p class="muted" style="text-align:center;margin-top:12px">'+T('pro.clic_jour','Cliquez sur un jour pour voir le détail.')+'</p></div>';
 }
+/* ---- Vue Semaine : 7 colonnes (lundi → dimanche), RDV placés à leur heure ---- */
+var SEM_PX_H=56;          // hauteur d'une heure dans la grille
+function jMin(iso){ var h=algHeure(iso).split(':'); return (+h[0])*60+(+h[1]||0); } // minutes depuis minuit (Algérie)
+function hhmm(m){ return String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0'); }
+function lundiDe(j){ var d=new Date(j+'T12:00:00Z'); return WQAgenda.plusJours(j, -((d.getUTCDay()+6)%7)); }
+// Jour à ouvrir depuis une semaine : aujourd'hui s'il en fait partie, sinon le lundi
+function jourDansSemaine(lundi){
+  var auj=algJour(new Date());
+  return (auj>=lundi && auj<=WQAgenda.plusJours(lundi,6))?auj:lundi;
+}
+function libelleSemaine(lundi){
+  var a=new Date(lundi+'T12:00:00Z'), b=new Date(WQAgenda.plusJours(lundi,6)+'T12:00:00Z');
+  var mois=function(d){ return window.WQ?WQ.moisNom(d.getUTCMonth()):MOIS_NOMS[d.getUTCMonth()]; };
+  return a.getUTCMonth()===b.getUTCMonth()
+    ? a.getUTCDate()+' – '+b.getUTCDate()+' '+mois(b)+' '+b.getUTCFullYear()
+    : a.getUTCDate()+' '+mois(a)+' – '+b.getUTCDate()+' '+mois(b)+' '+b.getUTCFullYear();
+}
+function showSemaine(lundi){
+  setVuePref('semaine'); ongletsAgenda('semaine');
+  STATE.semaine=lundi;
+  var auj=algJour(new Date()), cette=lundiDe(auj)===lundi;
+  $('agenda-controls').innerHTML='<div class="toolbar sem-nav" id="sem-nav">'+
+    '<button class="btn btn-ghost btn-sm" id="s-prev" aria-label="'+esc(T('pro.sem_prec','Semaine précédente'))+'"><span class="sens">◀</span></button>'+
+    '<b class="sem-titre">'+libelleSemaine(lundi)+'</b>'+
+    '<button class="btn btn-ghost btn-sm" id="s-next" aria-label="'+esc(T('pro.sem_suiv','Semaine suivante'))+'"><span class="sens">▶</span></button>'+
+    (cette?'':'<button class="btn btn-ghost btn-sm" id="s-auj">'+T('pro.cette_semaine','Cette semaine')+'</button>')+
+    '</div>';
+  $('s-prev').addEventListener('click', function(){ showSemaine(WQAgenda.plusJours(lundi,-7)); });
+  $('s-next').addEventListener('click', function(){ showSemaine(WQAgenda.plusJours(lundi,7)); });
+  if($('s-auj')) $('s-auj').addEventListener('click', function(){ showSemaine(lundiDe(algJour(new Date()))); });
+  loadSemaine(lundi);
+}
+// Place les RDV qui se chevauchent côte à côte (colonnes dans la journée)
+function couloirs(evts){
+  evts.sort(function(a,b){ return a.d-b.d || b.f-a.f; });
+  var groupe=[], finGroupe=-1, fins=[];
+  function clore(){ var n=fins.length||1; groupe.forEach(function(e){ e.n=n; }); groupe=[]; fins=[]; }
+  evts.forEach(function(e){
+    if(e.d>=finGroupe) clore();
+    var c=fins.findIndex(function(f){ return f<=e.d; });
+    if(c<0){ c=fins.length; fins.push(e.f); } else fins[c]=e.f;
+    e.c=c; groupe.push(e); finGroupe=Math.max(finGroupe,e.f);
+  });
+  clore();
+  return evts;
+}
+function statutRdv(x){
+  if(x._erreur) return {cls:'err', txt:'⚠️ '+T('pro.off_refuse','Refusé')};
+  if(x._enFile) return {cls:'file', txt:'⏳ '+T('pro.off_pill','À envoyer')};
+  if(x.statut==='termine') return {cls:'fini', txt:T('pro.st_termine','Terminé')};
+  if(x.statut==='en_attente') return {cls:'att', txt:T('pro.st_attente_acompte','En attente d\'acompte')};
+  return {cls:'ok', txt:T('pro.st_confirme','Confirmé')};
+}
+async function loadSemaine(lundi){
+  var body=$('agenda-body'); if(!body) return;
+  STATE.semaine=lundi; STATE.jour=null;
+  body.innerHTML='<div class="empty">'+T('common.chargement','Chargement…')+'</div>';
+  var res;
+  try{ res=await WQAgenda.chargerPeriode(STATE.salon.id, lundi, 7); }
+  catch(e){ body.innerHTML='<div class="card empty">Erreur : '+esc(e.message||e)+'</div>'; return; }
+  // Une autre semaine (ou une autre vue) a été choisie pendant le chargement
+  if(STATE.semaine!==lundi || STATE.agendaVue!=='semaine' || !$('agenda-body')) return;
+
+  var s=STATE.salon, journee=s.mode_reservation==='journee';
+  var auj=algJour(new Date());
+  var t2m=function(t){ var p=String(t||'').split(':'); return (+p[0])*60+(+p[1]||0); };
+  var hDeb=t2m(s.heure_ouverture||'09:00'), hFin=t2m(s.heure_fermeture||'19:00');
+  if(!(hFin>hDeb)){ hDeb=540; hFin=1140; }
+  var jours=[], totN=0, totCA=0, totAnn=0;
+  for(var i=0;i<7;i++){
+    var j=WQAgenda.plusJours(lundi,i);
+    var rows=(res.jours[j]||[]).concat(WQAgenda.ajoutsEnAttente(STATE.salon.id, j))
+      .sort(function(a,b){ return a.date_rdv<b.date_rdv?-1:a.date_rdv>b.date_rdv?1:0; });
+    var actifs=rows.filter(function(x){ return x.statut!=='annule'; });
+    totAnn+=rows.length-actifs.length;
+    totN+=actifs.length;
+    var ca=actifs.reduce(function(t,x){ return t+Number(x.prix||0); },0); totCA+=ca;
+    var evts=actifs.map(function(x){
+      var d=jMin(x.date_rdv), dur=Number(x.duree_minutes)||30;
+      return {x:x, d:d, f:Math.min(d+dur,24*60), dur:dur, blq:WAQQTI.minutesBloquees(x)};
+    });
+    evts.forEach(function(e){ hDeb=Math.min(hDeb,e.d); hFin=Math.max(hFin,e.f); });
+    jours.push({j:j, d:new Date(j+'T12:00:00Z'), evts:couloirs(evts), ca:ca, auj:j===auj});
+  }
+  hDeb=Math.floor(hDeb/60)*60; hFin=Math.min(24*60, Math.ceil(hFin/60)*60);
+  var hauteur=(hFin-hDeb)/60*SEM_PX_H;
+  var nomJour=function(d){ return T('pro.j'+d.getUTCDay(),['Dim','Lun','Mar','Mer','Jeu','Ven','Sam'][d.getUTCDay()]); };
+
+  var head='<div class="stat-grid">'+
+    '<div class="stat"><div class="v">'+totN+'</div><div class="l">'+T('pro.rdv_semaine','RDV cette semaine')+'</div></div>'+
+    '<div class="stat"><div class="v">'+fmtPrix(totCA)+'</div><div class="l">'+T('pro.ca_semaine','CA de la semaine')+'</div></div>'+
+    '<div class="stat"><div class="v">'+totAnn+'</div><div class="l">'+T('pro.annules','Annulés')+'</div></div></div>';
+  var off='';
+  if(res.horsLigne){
+    off='<div class="card off-note">📴 '+(res.at
+      ? T('pro.off_sem','Hors connexion : copie de l\'agenda gardée sur cet appareil ({d}).').replace('{d}',ltr(quandCopie(res.at)))
+      : T('pro.off_sem_vide','Hors connexion : cette semaine n\'a pas encore été chargée sur cet appareil.'))+
+      (res.at && res.manquants?' '+T('pro.off_sem_manque','{n} jour(s) jamais chargé(s) ici.').replace('{n}',res.manquants):'')+'</div>';
+  }
+
+  // Carte d'un RDV (grille et liste)
+  var contenu=function(x){
+    var membre=nomMembre(x.employe_id);
+    return '<b>'+ltr(algHeure(x.date_rdv))+'</b> '+esc(x.client_nom||'')+(x.source==='pro'?' 📞':'')+
+      '<span class="ev-l">'+esc(x.prestation_nom||'—')+'</span>'+
+      (membre?'<span class="ev-l ev-emp">'+esc(membre)+'</span>':'');
+  };
+  var titre=function(e){
+    var x=e.x, st=statutRdv(x), membre=nomMembre(x.employe_id);
+    var t=algHeure(x.date_rdv)+(journee?'':' → '+hhmm(e.f))+' · '+(x.client_nom||'')+'\n'+(x.prestation_nom||'—')+
+      (membre?' · '+membre:'')+'\n'+st.txt+(x.prix?' · '+WAQQTI.formatPrix(x.prix):'');
+    if(!journee && e.blq<e.dur) t+='\n⏳ '+T('pro.pose_libre','libre dès {h}').replace('{h}',hhmm(e.d+e.blq));
+    return esc(t);
+  };
+
+  // ── Grille horaire (écrans larges) ──
+  var grille='';
+  if(!journee){
+    var heures='';
+    for(var m=hDeb;m<hFin;m+=60) heures+='<div class="sg-h" style="top:'+((m-hDeb)/60*SEM_PX_H)+'px">'+ltr(hhmm(m))+'</div>';
+    var nowM=jMin(new Date().toISOString());
+    grille='<div class="card sg-card"><div class="sg" style="--sg-h:'+hauteur+'px">'+
+      '<div class="sg-coin"></div>'+
+      jours.map(function(J){
+        return '<button type="button" class="sg-tete'+(J.auj?' auj':'')+'" onclick="showJour(\''+J.j+'\')" title="'+esc(T('pro.voir_jour','Voir le détail du jour'))+'">'+
+          '<span class="sg-jn">'+nomJour(J.d)+'</span><span class="sg-jd">'+J.d.getUTCDate()+'</span>'+
+          '<span class="sg-jc">'+(J.evts.length?J.evts.length+' '+T('pro.rdv_court','RDV'):'·')+'</span></button>';
+      }).join('')+
+      '<div class="sg-gout">'+heures+'</div>'+
+      jours.map(function(J){
+        var ev=J.evts.map(function(e){
+          var top=(e.d-hDeb)/60*SEM_PX_H, h=Math.max(22,(e.f-e.d)/60*SEM_PX_H-2), st=statutRdv(e.x);
+          var pose=(e.blq<e.dur)?'<span class="ev-pose" style="top:'+(e.blq/e.dur*100)+'%"></span>':'';
+          return '<div class="ev '+st.cls+(h<44?' court':'')+'" role="button" tabindex="0" data-j="'+J.j+'" '+
+            'style="top:'+top+'px;height:'+h+'px;inset-inline-start:calc('+(e.c/e.n*100)+'% + 2px);width:calc('+(100/e.n)+'% - 4px)" '+
+            'title="'+titre(e)+'">'+pose+'<span class="ev-in">'+contenu(e.x)+'</span></div>';
+        }).join('');
+        var ligne=(J.auj && nowM>=hDeb && nowM<=hFin)?'<div class="sg-now" style="top:'+((nowM-hDeb)/60*SEM_PX_H)+'px"></div>':'';
+        return '<div class="sg-col'+(J.auj?' auj':'')+'" data-j="'+J.j+'" data-deb="'+hDeb+'" title="'+esc(T('pro.sem_case','Cliquez pour ajouter un RDV'))+'">'+ev+ligne+'</div>';
+      }).join('')+
+      '</div><p class="muted sg-aide">'+T('pro.sem_aide','Cliquez sur un RDV pour l\'ouvrir, ou sur une case vide pour en ajouter un.')+'</p></div>';
+  }
+
+  // ── Liste par jour (téléphone, et salons « à la journée ») ──
+  var liste='<div class="sl'+(journee?' sl-toujours':'')+'">'+jours.map(function(J){
+    var dLib=nomJour(J.d)+' '+J.d.getUTCDate()+' '+(window.WQ?WQ.moisNom(J.d.getUTCMonth()):MOIS_NOMS[J.d.getUTCMonth()]);
+    var rows=J.evts.slice().sort(function(a,b){ return a.d-b.d; }).map(function(e){
+      var st=statutRdv(e.x);
+      return '<div class="sl-rdv ev '+st.cls+'" role="button" tabindex="0" data-j="'+J.j+'" title="'+titre(e)+'">'+
+        '<span class="ev-in">'+contenu(e.x)+'</span><span class="sl-p">'+fmtPrix(e.x.prix)+'</span></div>';
+    }).join('');
+    return '<div class="card sl-jour'+(J.auj?' auj':'')+'">'+
+      '<button type="button" class="sl-tete" onclick="showJour(\''+J.j+'\')"><b>'+dLib+'</b>'+
+      '<span class="muted">'+(J.evts.length?J.evts.length+' '+T('pro.rdv_court','RDV')+' · '+fmtPrix(J.ca):T('pro.sem_vide','Aucun rendez-vous'))+'</span></button>'+
+      rows+
+      '<button type="button" class="btn btn-ghost btn-sm sl-add" onclick="formRdv(\''+J.j+'\')">'+T('pro.rdv_nouveau','+ Nouveau RDV')+'</button></div>';
+  }).join('')+'</div>';
+
+  body.innerHTML=renderConflits()+off+head+grille+liste;
+
+  // Clic sur un RDV → le jour en détail (actions Terminer / Annuler)
+  body.querySelectorAll('.ev[data-j]').forEach(function(el){
+    var ouvrir=function(ev){ ev.stopPropagation(); showJour(el.dataset.j); };
+    el.addEventListener('click', ouvrir);
+    el.addEventListener('keydown', function(ev){ if(ev.key==='Enter'||ev.key===' '){ ev.preventDefault(); ouvrir(ev); } });
+  });
+  // Clic sur une case vide → nouveau RDV ce jour-là, à cette heure (arrondie au créneau)
+  body.querySelectorAll('.sg-col').forEach(function(col){
+    col.addEventListener('click', function(ev){
+      var y=ev.clientY-col.getBoundingClientRect().top, pas=Number(STATE.salon.intervalle_creneaux)||30;
+      var m=Number(col.dataset.deb)+Math.floor(y/SEM_PX_H*60/pas)*pas;
+      formRdv(col.dataset.j, hhmm(Math.max(0,Math.min(m,23*60+55))));
+    });
+  });
+}
+
 // Heure de la copie locale : « 10/12 à 21:40 »
 function quandCopie(ms){
   if(!ms) return '';
@@ -856,22 +1110,22 @@ function renderConflits(){
         '</div></div><button class="btn btn-ghost btn-sm" onclick="vuConflit(\''+c.id+'\')">'+T('pro.conf_ok','C\'est réglé')+'</button></div>';
     }).join('')+'</div>';
 }
-function vuConflit(id){ WQAgenda.ignorerConflit(STATE.salon.id,id); if($('agenda-date')) loadAgenda($('agenda-date').value); }
-function reessayerRdv(id){ WQAgenda.reessayer(STATE.salon.id,id); synchroAgenda(); if($('agenda-date')) loadAgenda($('agenda-date').value); }
+function vuConflit(id){ WQAgenda.ignorerConflit(STATE.salon.id,id); rafraichirAgenda(); }
+function reessayerRdv(id){ WQAgenda.reessayer(STATE.salon.id,id); synchroAgenda(); rafraichirAgenda(); }
 function supprimerRdvFile(id){
   if(!confirm(T('pro.off_suppr','Supprimer ce RDV de cet appareil ? Il n\'a pas été enregistré en ligne.'))) return;
-  WQAgenda.supprimerDeLaFile(STATE.salon.id,id); if($('agenda-date')) loadAgenda($('agenda-date').value);
+  WQAgenda.supprimerDeLaFile(STATE.salon.id,id); rafraichirAgenda();
 }
 async function annulerRdv(id){
   if(!confirm(T('pro.confirm_annuler','Annuler ce rendez-vous ?'))) return;
   var r=await WQAgenda.changerStatut(STATE.salon.id, id, 'annule');
   if(!r.ok) WAQQTI.toast(r.error.message,'error');
-  else { WAQQTI.toast(r.enFile?T('pro.off_statut','Enregistré sur cet appareil : envoyé au retour d\'internet.'):T('pro.toast_annule','Rendez-vous annulé'), r.enFile?'warn':undefined); loadAgenda($('agenda-date').value); }
+  else { WAQQTI.toast(r.enFile?T('pro.off_statut','Enregistré sur cet appareil : envoyé au retour d\'internet.'):T('pro.toast_annule','Rendez-vous annulé'), r.enFile?'warn':undefined); rafraichirAgenda(); }
 }
 async function terminerRdv(id){
   var r=await WQAgenda.changerStatut(STATE.salon.id, id, 'termine');
   if(!r.ok) WAQQTI.toast(r.error.message,'error');
-  else { WAQQTI.toast(r.enFile?T('pro.off_statut','Enregistré sur cet appareil : envoyé au retour d\'internet.'):T('pro.toast_termine','Rendez-vous terminé ✓'), r.enFile?'warn':undefined); loadAgenda($('agenda-date').value); }
+  else { WAQQTI.toast(r.enFile?T('pro.off_statut','Enregistré sur cet appareil : envoyé au retour d\'internet.'):T('pro.toast_termine','Rendez-vous terminé ✓'), r.enFile?'warn':undefined); rafraichirAgenda(); }
 }
 
 /* ════════════ NOUVEAU RDV (ajout manuel : cliente qui appelle ou passe au salon) ════════════ */
@@ -887,7 +1141,7 @@ async function referentiel(cle){
   return WQAgenda.ref(sid,cle)||[];
 }
 var RDV={};
-async function formRdv(jour){
+async function formRdv(jour, heure){
   STATE.view='rdv';
   document.querySelectorAll('.nav-item').forEach(function(el){ el.classList.toggle('active', el.dataset.view==='agenda'); });
   var main=$('main');
@@ -947,6 +1201,7 @@ async function formRdv(jour){
   if($('r-emp')) $('r-emp').addEventListener('change', majCreneaux);
   $('r-heure').addEventListener('change', majCreneaux);
   $('r-save').addEventListener('click', saveRdv);
+  if(heure && /^\d\d:\d\d$/.test(heure) && STATE.salon.mode_reservation!=='journee') $('r-heure').value=heure;
   chargerJourRdv();
   $('r-nom').focus();
 }
