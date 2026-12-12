@@ -75,6 +75,9 @@
     .salon:active{transform:translateY(-2px) scale(.995)}
     .salon .av{width:52px;height:52px;border-radius:14px;background:var(--or);color:#fff;display:flex;align-items:center;justify-content:center;font-family:'Cormorant Garamond',serif;font-size:26px;font-weight:700;letter-spacing:-.02em;margin-bottom:12px;box-shadow:0 4px 12px rgba(246,132,35,.28);transition:transform .4s var(--ease-spring)}
     .salon:hover .av{transform:scale(1.07) rotate(-3deg)}
+    .salon .av.av-logo{position:relative;padding:0;overflow:hidden;background:#FBF6EE;box-shadow:0 4px 12px rgba(58,42,24,.14)}
+    .salon .av.av-logo .av-bg{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;filter:blur(10px) saturate(1.1);transform:scale(1.5);opacity:.9}
+    .salon .av.av-logo .av-img{position:relative;width:100%;height:100%;object-fit:contain;padding:3px;box-sizing:border-box}
     .salon h3{font-family:'Cormorant Garamond',serif;font-size:22px;line-height:1.1;letter-spacing:-.015em;margin-bottom:4px}
     .salon .meta{font-size:13px;color:var(--brun-l);margin-bottom:4px}
     .salon a.meta.maps{display:block;text-decoration:none;color:var(--brun-l);position:relative;z-index:2}
@@ -213,8 +216,11 @@ function render(list){
       ? '<div class="note">'+stars(s.note_moyenne)+' <b><bdi dir="ltr">'+Number(s.note_moyenne).toFixed(1)+'</bdi></b> <span class="muted">(<bdi dir="ltr">'+s.nb_avis+'</bdi>)</span></div>'
       : '<div class="note muted" style="color:#B79B82">'+esc(newLabel())+'</div>';
     return '<div class="salon">'+
-      '<div class="av"'+(s.logo_url?' style="padding:0;overflow:hidden"':'')+'>'+
-        (s.logo_url?'<img src="'+esc(s.logo_url)+'" alt="" style="width:100%;height:100%;object-fit:cover">':esc((s.nom||'?').charAt(0).toUpperCase()))+
+      '<div class="av'+(s.logo_url?' av-logo':'')+'">'+
+        (s.logo_url
+          // Logo entier et centré (contain) ; derrière, le même logo flouté sert de fond assorti.
+          ?'<img class="av-bg" src="'+esc(s.logo_url)+'" alt="" aria-hidden="true"><img class="av-img" src="'+esc(s.logo_url)+'" alt="" loading="lazy">'
+          :esc((s.nom||'?').charAt(0).toUpperCase()))+
       '</div>'+
       (s.prix_moyen!=null?'<span class="pill gamme" title="'+esc(Number(s.prix_moyen).toLocaleString('fr'))+' DA">'+gammeSym(s.prix_moyen)+'</span>':'')+
       '<h3>'+esc(s.nom)+'</h3>'+
