@@ -8,7 +8,7 @@
   <link rel="icon" href="/assets/logo.svg"/>
   <meta name="theme-color" content="#F68423"/>
   <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600;700&family=DM+Sans:wght@300;400;500;600&family=Amiri:wght@700&family=Tajawal:wght@400;500;700&display=swap" rel="stylesheet"/>
-  <script src="assets/i18n.js?v=20261211w"></script>
+  <script src="assets/i18n.js?v=20261212a"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.0/dist/umd/supabase.js"></script>
   <script src="assets/config.js?v=20261211t" defer></script>
   <style>
@@ -91,7 +91,8 @@
     .salon .note{font-size:14px;margin-bottom:8px}
     .salon .note .muted,.muted{color:#B79B82;font-weight:400}
     .pill{display:inline-block;padding:3px 10px;border-radius:50px;font-size:11px;font-weight:600;background:#FFE5D0;color:var(--or-dk);margin-bottom:12px;text-transform:capitalize}
-    .pill.gamme{background:#E8F0E4;color:#2D9E5F;letter-spacing:1px}
+    .pill.gamme{align-self:flex-start;background:#F6EFE4;color:#7A5A3A;text-transform:none;font-size:12px}
+    .pill.gamme b{color:#3A2A18}
     .salon .dispo{margin:0 0 12px}
     .salon .dispo-t{font-size:12px;font-weight:600;color:var(--brun);margin-bottom:6px}
     .salon .dispo-day{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:5px}
@@ -173,7 +174,7 @@
       <input type="text" id="q" placeholder="🔍 Nom du salon, ville, adresse…" data-i18n-attr="placeholder:ann.recherche_ph"/>
       <select id="genre" hidden aria-hidden="true" style="padding:13px 14px;border:1.5px solid var(--cream2);border-radius:12px;font-size:15px;font-family:inherit;background:#fff"><option value="" data-i18n="ann.genre_tous">Hommes & Femmes</option><option value="homme" data-i18n="ann.genre_h">Hommes</option><option value="femme" data-i18n="ann.genre_f">Femmes</option></select>
       <select id="cat" style="padding:13px 14px;border:1.5px solid var(--cream2);border-radius:12px;font-size:15px;font-family:inherit;background:#fff"><option value="">Toutes spécialités</option></select>
-      <select id="gamme" style="padding:13px 14px;border:1.5px solid var(--cream2);border-radius:12px;font-size:15px;font-family:inherit;background:#fff"><option value="" data-i18n="ann.prix_tous">Prix</option><option value="1" data-i18n="ann.gamme1">€ — Éco</option><option value="2" data-i18n="ann.gamme2">€€ — Moyen</option><option value="3" data-i18n="ann.gamme3">€€€ — Premium</option></select>
+      <select id="gamme" style="padding:13px 14px;border:1.5px solid var(--cream2);border-radius:12px;font-size:15px;font-family:inherit;background:#fff"><option value="" data-i18n="ann.prix_tous">Prix</option><option value="1" data-i18n="ann.gamme1">Moins de 1 500 DA</option><option value="2" data-i18n="ann.gamme2">1 500 à 3 500 DA</option><option value="3" data-i18n="ann.gamme3">Plus de 3 500 DA</option></select>
       <select id="wilaya" style="padding:13px 14px;border:1.5px solid var(--cream2);border-radius:12px;font-size:15px;font-family:inherit;background:#fff"><option value="" data-i18n="ann.wilayas_toutes">Toutes les wilayas</option></select>
       <button class="btn" id="btn-search" data-i18n="ann.rechercher">Rechercher</button>
       <button class="btn btn-ghost" id="btn-geo" data-i18n="ann.autour">📍 Autour de moi</button>
@@ -190,9 +191,9 @@ function sb(){ return window.WAQQTI && window.WAQQTI.supabase; }
 function esc(s){ return String(s==null?'':s).replace(/[&<>"]/g,function(c){
   return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]; }); }
 function stars(n){ n=Math.round(Number(n)||0); var s=''; for(var i=1;i<=5;i++) s+=(i<=n?'★':'☆'); return '<span style="color:#F6A623;letter-spacing:1px">'+s+'</span>'; }
-// Gamme de prix (seuils en DA, ajustables) : € < 1500 · €€ 1500–3500 · €€€ > 3500
+// Gamme de prix (seuils en DA, ajustables) : 1 = moins de 1500 · 2 = 1500–3500 · 3 = plus de 3500 (filtre « Prix »)
 function gammeNum(prix){ if(prix==null) return 0; var p=Number(prix); return p<1500?1:(p<=3500?2:3); }
-function gammeSym(prix){ var n=gammeNum(prix); return n?('€'.repeat(n)):''; }
+function prixDA(prix){ var p=Math.round(Number(prix)/100)*100; return p.toLocaleString('fr').replace(/\u202f|\u00a0/g,' ')+' DA'; }
 function newLabel(){ return (window.WQ&&WQ.t&&WQ.t('ann.nouveau')!=='ann.nouveau')?WQ.t('ann.nouveau'):'✨ Nouveau'; }
  
 // Catégories (mêmes clés que l'admin) — libellés traduits via i18n si dispo
@@ -222,7 +223,7 @@ function render(list){
           ?'<img class="av-bg" src="'+esc(s.logo_url)+'" alt="" aria-hidden="true"><img class="av-img" src="'+esc(s.logo_url)+'" alt="" loading="lazy">'
           :esc((s.nom||'?').charAt(0).toUpperCase()))+
       '</div>'+
-      (s.prix_moyen!=null?'<span class="pill gamme" title="'+esc(Number(s.prix_moyen).toLocaleString('fr'))+' DA">'+gammeSym(s.prix_moyen)+'</span>':'')+
+      (s.prix_moyen!=null?'<span class="pill gamme">'+esc(t('ann.prix_moyen','Prix moyen'))+' · <b><bdi dir="ltr">'+esc(prixDA(s.prix_moyen))+'</bdi></b></span>':'')+
       '<h3>'+esc(s.nom)+'</h3>'+
       note+
       adresseHTML(s)+
