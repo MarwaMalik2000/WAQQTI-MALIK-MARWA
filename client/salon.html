@@ -1468,6 +1468,11 @@ async function loadFormations(salon){
   var r=await WAQQTI.supabase.rpc('formations_salon',{p_salon_id:salon.id});
   FO.list=(r && r.data)||[];
   if(!FO.list.length){ host.innerHTML=''; return; }
+  // Salon qui ne fait que des formations : pas de bloc « Choisissez votre prestation » vide ni d'étapes de RDV
+  if(!(window.__PRESTS&&window.__PRESTS.length)){
+    var c1=document.querySelector('#step-1 > .card'); if(c1) c1.style.display='none';
+    var sb=document.querySelector('.steps-bar'); if(sb) sb.style.display='none';
+  }
   host.innerHTML='<div class="card"><h2 class="card-title">🎓 '+T('fo.titre','Formations')+'</h2>'+
     '<p class="card-sub">'+T('fo.sub_public','Des sessions à dates fixes : réservez votre place.')+'</p>'+
     FO.list.map(function(s,i){
