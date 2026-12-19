@@ -297,6 +297,15 @@
     .date-month { font-size:10px; opacity:.7; text-transform:uppercase }
     .date-card.selected .date-day,
     .date-card.selected .date-month { opacity:.9 }
+    /* Raccourcis mois (réservation sur 3 mois) */
+    .mois-row { display:flex; flex-wrap:wrap; gap:8px; margin:-4px 0 12px }
+    .mois-chip {
+      padding:6px 14px; border:1.5px solid var(--cream2); border-radius:999px; background:#fff;
+      font:inherit; font-size:13px; font-weight:600; color:var(--brun-l); cursor:pointer; text-transform:capitalize;
+      transition:border-color .2s var(--ease-out), background .2s var(--ease-out), color .2s var(--ease-out);
+    }
+    .mois-chip:hover { border-color:var(--or-lt) }
+    .mois-chip.active { border-color:var(--or); background:rgba(246,132,35,.1); color:var(--or-dk, var(--or)) }
 
     /* ── SLOTS HORAIRES ── */
     .slots-section { margin-top:16px }
@@ -677,6 +686,7 @@
     <div class="card">
       <h2 class="card-title" data-i18n="book.choix_date">Choisissez la date</h2>
       <p class="card-sub" data-i18n="book.dates_sub">Faites défiler pour voir plus de dates</p>
+      <div class="mois-row" id="mois-row" role="group"></div>
       <div class="dates-row" id="dates-row">
         <!-- Généré en JS -->
       </div>
@@ -1719,12 +1729,21 @@ function generateDates() {
   const dstr = d => d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
   const inFermeture = ds => !!s0.ferme_du && ds >= s0.ferme_du && (s0.ferme_au ? ds <= s0.ferme_au : ds === s0.ferme_du);
  
-  for (let i = 0; i < 14; i++) {
+  // Réservation ouverte sur les 3 prochains mois
+  const JOURS_RESERVABLES = 92;
+  const moisRow = document.getElementById('mois-row');
+  let moisVerrou = 0;
+  const premiers = []; // 1re carte ouverte de chaque mois → raccourci
+  for (let i = 0; i < JOURS_RESERVABLES; i++) {
     const date = new Date(today);
     date.setDate(today.getDate() + i);
     const card = document.createElement('div');
     const isClosed = fermes.indexOf(date.getDay()) >= 0 || inFermeture(dstr(date));
     card.className = 'date-card' + (isClosed ? ' closed' : '');
+    card.dataset.mois = date.getFullYear() + '-' + date.getMonth();
+    if (!isClosed && (!premiers.length || premiers[premiers.length-1].mois !== card.dataset.mois)) {
+      premiers.push({ mois: card.dataset.mois, m: date.getMonth(), card: card });
+    }
     card.innerHTML = `
       <div class="date-day">${days[date.getDay()]}</div>
       <div class="date-num">${date.getDate()}</div>
@@ -1733,6 +1752,50 @@ function generateDates() {
     if (!isClosed) card.addEventListener('click', () => selectDate(card, date));
     datesRow.appendChild(card);
   }
+
+  // Raccourcis mois : un appui fait défiler jusqu'au 1er jour ouvert du mois
+  moisRow.innerHTML = '';
+  moisRow.style.display = premiers.length > 1 ? '' : 'none';
+  const moisLongs = [0,1,2,3,4,5,6,7,8,9,10,11].map(function(m){ return (window.WQ && WQ.moisNom) ? WQ.moisNom(m) : ['janvier','février','mars','avril','mai','juin','juillet','août','septembre','octobre','novembre','décembre'][m]; });
+  premiers.forEach(function(p){
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'mois-chip';
+    b.dataset.mois = p.mois;
+    b.textContent = moisLongs[p.m];
+    b.addEventListener('click', function(){
+      // Défilement horizontal seulement (pas de saut vertical de la page), LTR comme RTL
+      const r = datesRow.getBoundingClientRect(), c = p.card.getBoundingClientRect();
+      const rtl = getComputedStyle(datesRow).direction === 'rtl';
+      moisVerrou = Date.now() + 700; // pendant le défilement animé, garder le mois choisi
+      datesRow.scrollBy({ left: rtl ? (c.right - r.right) : (c.left - r.left), behavior: 'smooth' });
+      marquerMois(p.mois);
+    });
+    moisRow.appendChild(b);
+  });
+  function marquerMois(mois){
+    moisRow.querySelectorAll('.mois-chip').forEach(function(b){
+      const on = b.dataset.mois === mois;
+      b.classList.toggle('active', on);
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+  }
+  // Le mois affiché suit le défilement (1re carte entièrement visible)
+  let rafMois = 0;
+  datesRow.onscroll = function(){
+    if (rafMois || Date.now() < moisVerrou) return;
+    rafMois = requestAnimationFrame(function(){
+      rafMois = 0;
+      const r = datesRow.getBoundingClientRect();
+      const cards = datesRow.children;
+      for (let k = 0; k < cards.length; k++) {
+        const c = cards[k].getBoundingClientRect();
+        const milieu = (c.left + c.right) / 2;
+        if (milieu > r.left && milieu < r.right) { marquerMois(cards[k].dataset.mois); break; }
+      }
+    });
+  };
+  if (premiers.length) marquerMois(premiers[0].mois);
 }
  
 async function selectDate(card, date) {
